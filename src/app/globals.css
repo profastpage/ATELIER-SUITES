@@ -1,0 +1,168 @@
+@import "tailwindcss";
+
+@theme {
+  /* Paleta: lujo editorial, oscuro, oro cepillado */
+  --color-charcoal: #0c0f14;
+  --color-charcoal-2: #11151c;
+  --color-line: #232833;
+  --color-bone: #e8e3d9;
+  --color-bone-dim: #a9a39a;
+  --color-gold: #b39159;
+  --color-gold-bright: #d4b478;
+  --color-midnight: #0a0e1a;
+
+  --font-serif: "Cormorant Garamond", "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", Helvetica, Arial, sans-serif;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+}
+
+/*
+ * ═══════════════════════════════════════════════
+ * REGLA DE ORO: CERO BORDES REDONDOS.
+ * Nada en toda la app puede superar los 4px de radio.
+ * ═══════════════════════════════════════════════
+ */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: dark; /* scrollbars nativos oscuros en inputs/selects */
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gold) var(--color-charcoal);
+}
+
+/* ── Scrollbar temática (Chromium / WebKit) ── */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-charcoal);
+  border-left: 1px solid var(--color-line);
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    var(--color-gold-bright) 0%,
+    var(--color-gold) 45%,
+    #6f5a34 100%
+  );
+  border: 2px solid var(--color-charcoal);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(
+    180deg,
+    #e7cd97 0%,
+    var(--color-gold-bright) 60%,
+    var(--color-gold) 100%
+  );
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--color-gold-bright);
+}
+::-webkit-scrollbar-corner {
+  background: var(--color-charcoal);
+}
+
+body {
+  background: var(--color-charcoal);
+  color: var(--color-bone);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-gold);
+  color: var(--color-charcoal);
+}
+
+/* Título editorial */
+.display {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  letter-spacing: 0.01em;
+}
+
+/* Overline de etiqueta */
+.overline {
+  font-size: 11px;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+
+/* Línea fina de separación */
+.rule {
+  border-top: 1px solid var(--color-line);
+}
+
+/* Botón rectangular nítido */
+.btn-gold {
+  display: inline-block;
+  background: var(--color-gold);
+  color: var(--color-charcoal);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 1rem 2.5rem;
+  transition: background 0.3s ease, opacity 0.3s ease;
+}
+.btn-gold:hover {
+  background: var(--color-gold-bright);
+}
+
+.btn-ghost {
+  display: inline-block;
+  border: 1px solid var(--color-line);
+  color: var(--color-bone);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  padding: 1rem 2.5rem;
+  transition: border-color 0.3s ease, color 0.3s ease;
+}
+.btn-ghost:hover {
+  border-color: var(--color-gold);
+  color: var(--color-gold-bright);
+}
+
+/* Inputs rectangulares */
+.input {
+  width: 100%;
+  background: transparent;
+  border: 1px solid var(--color-line);
+  color: var(--color-bone);
+  padding: 0.9rem 1rem;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.3s ease;
+}
+.input:focus {
+  border-color: var(--color-gold);
+}
+.input::placeholder {
+  color: #5c5a54;
+}
+
+/* Hover sutil sobre imágenes */
+.img-hover {
+  transition: opacity 0.5s ease;
+}
+.img-hover:hover {
+  opacity: 0.85;
+}
+
+/* Sombra muy difusa, solo en hover */
+.lift {
+  transition: box-shadow 0.4s ease, transform 0.4s ease;
+}
+.lift:hover {
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+}

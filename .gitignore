@@ -1,0 +1,24 @@
+# Dependencias
+node_modules/
+
+# Build
+.next/
+out/
+
+# Base de datos SQLite (local)
+dev.db
+prisma/dev.db
+
+# Secretos / entorno local
+.env
+.env.local
+
+# Archivos generados de TypeScript
+*.tsbuildinfo
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Vercel (config local)
+.vercel/

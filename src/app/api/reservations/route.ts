@@ -1,0 +1,317 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { assertSuiteAvailable, SOLD_OUT } from "@/lib/availability";
+import { nightsBetween } from "@/lib/utils";
+import { generateReference } from "@/lib/reference";
+import { sendConfirmationEmail, sendHotelNotification } from "@/lib/mailer";
+import { sendWhatsAppMessage } from "@/lib/whatsapp";
+import { sendPushToAll } from "@/lib/push";
+
+export const dynamic = "force-dynamic";
+
+const bodySchema = z.object({
+  suiteId: z.string().min(1),
+  guestName: z.string().min(2),
+  guestEmail: z.string().email(),
+  guestPhone: z.string().regex(/^\+[1-9]\d{7,14}$/, "Teléfono E.164 (ej. +34600123456)"),
+  checkIn: z.string(),
+  checkOut: z.string(),
+  guests: z.number().int().min(1).max(10),
+  extras: z
+    .array(z.object({ extraId: z.string(), quantity: z.number().int().min(1).max(10) }))
+    .default([]),
+  notes: z.string().max(1000).optional(),
+  lang: z.enum(["es", "en"]).optional(),
+});
+
+/** Zona horaria del hotel para validar "hoy" correctamente. */
+const HOTEL_TZ = process.env.HOTEL_TIMEZONE ?? "America/Lima";
+function hotelToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: HOTEL_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Limitador de peticiones en memoria (por IP).
+ * Suficiente para una instancia; en producción serverless usar Redis/Upstash.
+ */
+const RATE_LIMIT = 6; // reservas por ventana
+const RATE_WINDOW = 10 * 60 * 1000; // 10 minutos
+const hits = new Map<string, number[]>();
+function rateLimited(ip: string) {
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < RATE_WINDOW);
+  if (recent.length >= RATE_LIMIT) {
+    hits.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  hits.set(ip, recent);
+  // Limpieza oportunista para no crecer sin límite
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) if (!v.some((t) => now - t < RATE_WINDOW)) hits.delete(k);
+  }
+  return false;
+}
+
+/** Normaliza teléfonos locales a E.164 usando el prefijo del país del hotel */
+function normalizePhone(raw: string) {
+  const cleaned = raw.replace(/[^\d+]/g, "");
+  if (cleaned.startsWith("+")) return "+" + cleaned.slice(1);
+  if (cleaned.startsWith("00")) return "+" + cleaned.slice(2);
+  const cc = process.env.DEFAULT_COUNTRY_CODE ?? "51"; // Perú por defecto
+  const digits = cleaned.replace(/\D/g, "");
+  return `+${cc}${digits}`;
+}
+
+/**
+ * POST /api/reservations
+ *
+ * Transacción serializable:
+ *   1. Verifica contra Prisma que la suite NO esté ocupada
+ *      (checkIn/checkOut contra reservas PENDING/CONFIRMED y bloqueos de inventario).
+ *   2. Crea la reserva con el precio calculado en el SERVIDOR.
+ *
+ * Tras la creación dispara en paralelo (allSettled, nunca bloquea la respuesta):
+ *   1. Email (Nodemailer) con itinerario, política y link a Google Calendar
+ *   2. WhatsApp (Meta Cloud API) con resumen + link al concierge
+ *   3. Web Push (VAPID) de confirmación al dispositivo del huésped
+ */
+export async function POST(req: NextRequest) {
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "local";
+  const rawBody = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const en = rawBody?.lang === "en";
+  const tr = (es: string, eng: string) => (en ? eng : es);
+  if (rateLimited(ip)) {
+    return NextResponse.json(
+      {
+        error: tr(
+          "Demasiadas solicitudes. Inténtelo de nuevo en unos minutos.",
+          "Too many requests. Please try again in a few minutes.",
+        ),
+      },
+      { status: 429 },
+    );
+  }
+  if (rawBody && typeof rawBody.guestPhone === "string") {
+    rawBody.guestPhone = normalizePhone(rawBody.guestPhone);
+  }
+  const parsed = bodySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => i.message).join(" · ");
+    return NextResponse.json(
+      { error: tr(`Datos inválidos: ${detail}`, `Invalid data: ${detail}`), issues: parsed.error.flatten() },
+      { status: 400 },
+    );
+  }
+  const data = parsed.data;
+  const lang = data.lang ?? "es";
+
+  // ── Validación de fechas: checkOut DEBE ser posterior a checkIn ──
+  const checkIn = new Date(data.checkIn);
+  const checkOut = new Date(data.checkOut);
+  if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime())) {
+    return NextResponse.json({ error: tr("Formato de fecha inválido", "Invalid date format") }, { status: 400 });
+  }
+  if (checkOut <= checkIn) {
+    return NextResponse.json(
+      { error: tr("La fecha de salida debe ser posterior a la de entrada", "Check-out must be after check-in") },
+      { status: 400 },
+    );
+  }
+  if (dayOf(checkIn) < hotelToday()) {
+    return NextResponse.json(
+      { error: tr("La fecha de entrada no puede estar en el pasado", "Check-in date cannot be in the past") },
+      { status: 400 },
+    );
+  }
+
+  const suite = await prisma.suite.findUnique({ where: { id: data.suiteId } });
+  if (!suite || !suite.active) {
+    return NextResponse.json({ error: tr("Suite no encontrada", "Suite not found") }, { status: 404 });
+  }
+  if (data.guests > suite.capacity) {
+    return NextResponse.json(
+      {
+        error: tr(
+          `La suite admite un máximo de ${suite.capacity} huéspedes`,
+          `This suite accepts a maximum of ${suite.capacity} guests`,
+        ),
+      },
+      { status: 409 },
+    );
+  }
+
+  // ── Cálculo de tarifas en el SERVIDOR (nunca confiar en el cliente) ──
+  const nights = nightsBetween(checkIn, checkOut);
+  const roomTotal = suite.basePrice * nights;
+
+  const extraDefs = data.extras.length
+    ? await prisma.extra.findMany({ where: { id: { in: data.extras.map((e) => e.extraId) }, active: true } })
+    : [];
+  const extrasData = data.extras
+    .map((e) => {
+      const def = extraDefs.find((d) => d.id === e.extraId);
+      if (!def) return null;
+      return { extraId: def.id, name: def.name, unitPrice: def.unitPrice, quantity: e.quantity };
+    })
+    .filter((v): v is NonNullable<typeof v> => v !== null);
+  const extrasTotal = extrasData.reduce((sum, e) => sum + e.unitPrice * e.quantity, 0);
+  const total = roomTotal + extrasTotal;
+
+  // ── Transacción: re-chequeo de ocupación + creación atómica ──
+  let reservation;
+  try {
+    reservation = await prisma.$transaction(async (tx) => {
+      await assertSuiteAvailable(tx, suite.id, checkIn, checkOut); // lanza SOLD_OUT si hay solape
+      return tx.reservation.create({
+        data: {
+          reference: generateReference(),
+          suiteId: suite.id,
+          guestName: data.guestName,
+          guestEmail: data.guestEmail,
+          guestPhone: data.guestPhone,
+          checkIn,
+          checkOut,
+          guests: data.guests,
+          nights,
+          roomTotal,
+          extrasTotal,
+          total,
+          currency: suite.currency,
+          notes: data.notes,
+          // En producción con Stripe: crear en PENDING y confirmar en el webhook
+          status: "CONFIRMED",
+          extras: { create: extrasData },
+        },
+        include: { extras: true, suite: true },
+      });
+    });
+  } catch (err) {
+    if (err instanceof SOLD_OUT) {
+      return NextResponse.json(
+        {
+          error: tr(
+            "La suite acaba de ser reservada para estas fechas. Elija otro rango.",
+            "This suite was just booked for those dates. Please choose another range.",
+          ),
+        },
+        { status: 409 },
+      );
+    }
+    throw err;
+  }
+
+  // ── Disparo automatizado de confirmaciones (paralelo, a prueba de fallos parciales) ──
+  const emailPayload = {
+    reference: reservation.reference,
+    guestName: reservation.guestName,
+    suiteName: suite.name,
+    checkIn,
+    checkOut,
+    guests: reservation.guests,
+    total: reservation.total,
+    currency: reservation.currency,
+    extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
+  };
+
+  const notifications = await Promise.allSettled([
+    sendConfirmationEmail(reservation.guestEmail, emailPayload, reservation.id, lang),
+    sendHotelNotification(
+      emailPayload,
+      {
+        guestEmail: reservation.guestEmail,
+        guestPhone: reservation.guestPhone,
+        notes: reservation.notes,
+      },
+      reservation.id,
+    ),
+    sendWhatsAppMessage(
+      reservation.guestPhone,
+      {
+        reference: reservation.reference,
+        suiteName: suite.name,
+        checkIn,
+        checkOut,
+        guests: reservation.guests,
+        total: reservation.total,
+      },
+      reservation.id,
+      lang,
+    ),
+    sendPushToAll(
+      {
+        title: lang === "en" ? "Booking confirmed · Atelier Suites" : "Reserva confirmada · Atelier Suites",
+        body: `${suite.name}, ${checkIn.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", { day: "numeric", month: "long", timeZone: "UTC" })}. Ref. ${reservation.reference.toUpperCase()}.`,
+        url: `/booking/confirmation?ref=${reservation.reference}`,
+        tag: `reservation-${reservation.reference}`,
+      },
+      reservation.guestEmail,
+      reservation.id,
+    ),
+  ]);
+
+  return NextResponse.json(
+    {
+      reservation: {
+        id: reservation.id,
+        reference: reservation.reference,
+        suite: { name: suite.name, slug: suite.slug },
+        checkIn: reservation.checkIn,
+        checkOut: reservation.checkOut,
+        guests: reservation.guests,
+        nights,
+        roomTotal,
+        extrasTotal,
+        total: reservation.total,
+        currency: reservation.currency,
+      },
+      notifications: {
+        email: notifications[0].status === "fulfilled",
+        hotelEmail: notifications[1].status === "fulfilled",
+        whatsapp: notifications[2].status === "fulfilled",
+        push:
+          notifications[3].status === "fulfilled" &&
+          (notifications[3].value as { sent?: number })?.sent! > 0,
+      },
+    },
+    { status: 201 },
+  );
+}
+
+/** GET /api/reservations?ref=XXXX — consulta pública de una reserva por referencia */
+export async function GET(req: NextRequest) {
+  const ref = req.nextUrl.searchParams.get("ref");
+  if (!ref) return NextResponse.json({ error: "ref requerido" }, { status: 400 });
+
+  const reservation = await prisma.reservation.findFirst({
+    where: { reference: { in: [ref, ref.toLowerCase(), ref.toUpperCase()] } },
+    include: { suite: { select: { name: true, slug: true } }, extras: true },
+  });
+  if (!reservation) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
+
+  return NextResponse.json({
+    reservation: {
+      reference: reservation.reference,
+      status: reservation.status,
+      suiteName: reservation.suite.name,
+      guestName: reservation.guestName,
+      checkIn: reservation.checkIn,
+      checkOut: reservation.checkOut,
+      guests: reservation.guests,
+      nights: reservation.nights,
+      total: reservation.total,
+      currency: reservation.currency,
+      extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity })),
+    },
+  });
+}

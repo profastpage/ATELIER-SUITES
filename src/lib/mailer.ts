@@ -1,0 +1,229 @@
+import nodemailer from "nodemailer";
+import { money } from "./utils";
+import { brand } from "@/config/brand";
+
+const host = process.env.SMTP_HOST;
+const user = process.env.SMTP_USER;
+const pass = process.env.SMTP_PASS;
+
+export function mailerConfigured() {
+  return Boolean(process.env.GAS_WEBAPP_URL || (host && user && pass));
+}
+
+/**
+ * Envío vía Google Apps Script (relay gratuito con Gmail).
+ * Devuelve true si se envió, false si no está configurado.
+ * Lanza si está configurado pero falla.
+ */
+async function sendViaGoogleAppsScript(to: string, subject: string, html: string) {
+  const url = process.env.GAS_WEBAPP_URL;
+  if (!url) return false;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: process.env.GAS_SHARED_SECRET,
+      to,
+      subject,
+      html,
+    }),
+    redirect: "follow", // Apps Script responde con una redirección 302
+  });
+  if (!res.ok) throw new Error(`GAS relay ${res.status}`);
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!data.ok) throw new Error(`GAS relay: ${data.error ?? "error desconocido"}`);
+  return true;
+}
+
+function transport() {
+  return nodemailer.createTransport({
+    host,
+    port: Number(process.env.SMTP_PORT ?? 465),
+    secure: Number(process.env.SMTP_PORT ?? 465) === 465,
+    auth: { user, pass },
+  });
+}
+
+/** Enlace "Añadir a Google Calendar" (funciona sin OAuth: se abre en el calendario del huésped) */
+export function googleCalendarUrl(opts: {
+  title: string;
+  details: string;
+  location: string;
+  start: Date;
+  end: Date;
+}) {
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: opts.title,
+    details: opts.details,
+    location: opts.location,
+    dates: `${fmt(opts.start)}/${fmt(opts.end)}`,
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+export function buildConfirmationEmail(
+  res: {
+    reference: string;
+    guestName: string;
+    suiteName: string;
+    checkIn: Date;
+    checkOut: Date;
+    guests: number;
+    total: number;
+    currency: string;
+    extras: { name: string; quantity: number; unitPrice: number }[];
+  },
+  lang: "es" | "en" = "es",
+) {
+  const en = lang === "en";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const fmtDate = (date: Date) =>
+    date.toLocaleDateString(en ? "en-US" : "es-PE", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const gcal = googleCalendarUrl({
+    title: `${en ? "Stay at" : "Estancia en"} ${brand.nameShort} · ${res.suiteName}`,
+    details: `${en ? "Booking" : "Reserva"} ${res.reference}. ${res.guests} ${en ? "guests" : "huéspedes"}. ${appUrl}/booking/confirmation?ref=${res.reference}`,
+    location: brand.location,
+    start: res.checkIn,
+    end: res.checkOut,
+  });
+
+  const extrasRows = res.extras.length
+    ? res.extras
+        .map((e) => `<tr><td style="padding:8px 0;border-bottom:1px solid #222;">${e.name} × ${e.quantity}</td></tr>`)
+        .join("")
+    : "";
+
+  const html = `
+  <div style="background:#0c0f14;color:#e8e3d9;font-family:Helvetica,Arial,sans-serif;max-width:640px;">
+    <div style="padding:48px 48px 24px;">
+      <p style="letter-spacing:0.35em;font-size:11px;color:#b39159;margin:0;">${brand.name.toUpperCase()}</p>
+      <h1 style="font-family:Georgia,serif;font-weight:400;font-size:32px;margin:24px 0 8px;">${
+        en ? `Dear ${res.guestName},` : `Estimado/a ${res.guestName},`
+      }</h1>
+      <p style="line-height:1.7;color:#a9a39a;">${
+        en
+          ? "Your booking is confirmed. No middlemen, no commissions: this email is your reference."
+          : "Su reserva está confirmada. No existen intermediarios ni comisiones: este correo es su única referencia."
+      }</p>
+    </div>
+    <div style="margin:0 48px;border-top:1px solid #262a33;border-bottom:1px solid #262a33;padding:24px 0;">
+      <p style="margin:0 0 16px;letter-spacing:0.2em;font-size:11px;color:#b39159;">${en ? "REFERENCE" : "REFERENCIA"} ${res.reference.toUpperCase()}</p>
+      <p style="margin:0;font-family:Georgia,serif;font-size:22px;">${res.suiteName}</p>
+      <p style="margin:8px 0 0;color:#a9a39a;">
+        ${fmtDate(res.checkIn)} — ${fmtDate(res.checkOut)} · ${res.guests} ${en ? (res.guests === 1 ? "guest" : "guests") : res.guests === 1 ? "huésped" : "huéspedes"}
+      </p>
+      ${extrasRows}
+      <p style="margin:16px 0 0;font-size:18px;">${en ? "Total" : "Total"} ${money(res.total, res.currency, en ? "en-US" : "es-PE")}</p>
+    </div>
+    <div style="padding:24px 48px 48px;">
+      <a href="${gcal}" style="display:inline-block;background:#b39159;color:#0c0f14;padding:14px 28px;text-decoration:none;letter-spacing:0.15em;font-size:12px;">${
+        en ? "ADD TO GOOGLE CALENDAR" : "AÑADIR A GOOGLE CALENDAR"
+      }</a>
+      <p style="margin-top:32px;color:#5c5a54;font-size:12px;line-height:1.6;">
+        ${
+          en
+            ? "Hotel policy: check-in from 14:00, check-out at 12:00. Free cancellation up to 7 days before arrival. Your concierge will message you on WhatsApp to prepare your arrival."
+            : "Política del hotel: check-in a partir de las 14:00, check-out a las 12:00. Cancelación gratuita hasta 7 días antes de la llegada. Su concierge le escribirá por WhatsApp para preparar su llegada."
+        }
+      </p>
+    </div>
+  </div>`;
+
+  return {
+    subject: en
+      ? `Booking ${res.reference.toUpperCase()} confirmed · ${brand.nameShort}`
+      : `Reserva ${res.reference.toUpperCase()} confirmada · ${brand.nameShort}`,
+    html,
+  };
+}
+
+async function deliverEmail(
+  to: string,
+  subject: string,
+  html: string,
+  reservationId: string,
+) {
+  const { prisma } = await import("./prisma");
+  const log = async (status: string, error?: string) => {
+    await prisma.notificationLog.create({
+      data: { reservationId, channel: "EMAIL", destination: to, status, error },
+    });
+  };
+
+  if (!mailerConfigured()) {
+    await log("FAILED", "Correo no configurado (GAS o SMTP)");
+    throw new Error("Correo no configurado (GAS o SMTP)");
+  }
+
+  // 1º: relay de Google Apps Script (gratis)
+  let gasError: string | null = null;
+  try {
+    const sentViaGas = await sendViaGoogleAppsScript(to, subject, html);
+    if (sentViaGas) {
+      await log("SENT");
+      return;
+    }
+  } catch (err) {
+    gasError = String(err); // sin throw: probamos SMTP
+  }
+
+  // 2º: SMTP clásico (Nodemailer)
+  try {
+    await transport().sendMail({ from: process.env.MAIL_FROM ?? user, to, subject, html });
+    await log("SENT");
+  } catch (err) {
+    await log("FAILED", gasError ? `GAS: ${gasError} | SMTP: ${err}` : String(err));
+    throw err;
+  }
+}
+
+export async function sendConfirmationEmail(
+  to: string,
+  reservation: Parameters<typeof buildConfirmationEmail>[0],
+  reservationId: string,
+  lang: "es" | "en" = "es",
+) {
+  const { subject, html } = buildConfirmationEmail(reservation, lang);
+  await deliverEmail(to, subject, html, reservationId);
+}
+
+/**
+ * Copia interna de cada reserva al hotel (RESERVATIONS_EMAIL).
+ * Por defecto: fastpagepro@gmail.com
+ */
+export async function sendHotelNotification(
+  res: Parameters<typeof buildConfirmationEmail>[0],
+  details: { guestEmail: string; guestPhone: string; notes?: string | null },
+  reservationId: string,
+) {
+  const to = process.env.RESERVATIONS_EMAIL;
+  if (!to) return;
+
+  const subject = `[NUEVA RESERVA] ${res.reference.toUpperCase()} · ${res.suiteName} · ${res.guestName}`;
+  const html = `
+  <div style="background:#0c0f14;color:#e8e3d9;font-family:Helvetica,Arial,sans-serif;padding:40px;max-width:640px">
+    <p style="letter-spacing:0.35em;font-size:11px;color:#b39159;margin:0">${brand.name.toUpperCase()} · RESERVAS</p>
+    <h1 style="font-family:Georgia,serif;font-weight:400;font-size:28px;margin:20px 0">Nueva reserva confirmada</h1>
+    <table style="width:100%;font-size:14px;border-collapse:collapse">
+      <tr><td style="padding:8px 0;color:#a9a39a">Referencia</td><td>${res.reference.toUpperCase()}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Suite</td><td>${res.suiteName}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Huésped</td><td>${res.guestName}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Email</td><td>${details.guestEmail}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Fechas</td><td>${res.checkIn.toLocaleDateString("es-PE", { timeZone: "UTC" })} → ${res.checkOut.toLocaleDateString("es-PE", { timeZone: "UTC" })}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Huéspedes</td><td>${res.guests}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">Total</td><td>${money(res.total, res.currency)}</td></tr>
+      ${details.notes ? `<tr><td style="padding:8px 0;color:#a9a39a">Notas</td><td>${details.notes}</td></tr>` : ""}
+    </table>
+  </div>`;
+
+  await deliverEmail(to, subject, html, reservationId);
+}
