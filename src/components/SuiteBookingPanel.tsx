@@ -146,8 +146,9 @@ export default function SuiteBookingPanel({
     setCheckIn(value);
     if (!value) return;
     if (!checkOut || checkOut <= value) {
+      // Mínimo 1 noche: la salida se sugiere al día siguiente
       const d2 = new Date(`${value}T12:00:00`);
-      d2.setDate(d2.getDate() + 2);
+      d2.setDate(d2.getDate() + 1);
       setCheckOut(isoDay(d2));
     }
   }
