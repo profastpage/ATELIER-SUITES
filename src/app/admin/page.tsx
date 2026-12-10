@@ -21,17 +21,18 @@ interface ResRow {
 }
 
 /**
- * Panel de administración en tiempo real.
- * Se refresca cada 15 s y permite cambiar el estado de las reservas.
- * (Autenticación simple por ADMIN_TOKEN; sustituir por sesión real en producción.)
+ * Panel del hotel con sesión real:
+ * login por contraseña (cookie httpOnly, 12 h) + cerrar sesión.
+ * Feed en tiempo real cada 15 s y cambio de estado de reservas.
  */
 export default function AdminPage() {
   const [rows, setRows] = useState<ResRow[]>([]);
   const [occupancy, setOccupancy] = useState(0);
   const [subscribers, setSubscribers] = useState(0);
-  const [token, setToken] = useState("");
-  const [tokenInput, setTokenInput] = useState("");
+  const [authed, setAuthed] = useState<boolean | null>(null); // null = comprobando
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   // Composer de notificaciones
   const [pushTitle, setPushTitle] = useState("");
   const [pushBody, setPushBody] = useState("");
@@ -39,66 +40,69 @@ export default function AdminPage() {
   const [pushResult, setPushResult] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
 
-  const load = useCallback(async (t: string) => {
+  const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/reservations", {
-        headers: { Authorization: `Bearer ${t}` },
-      });
-      if (!res.ok) throw new Error(res.status === 401 ? "Token incorrecto" : `Error ${res.status}`);
+      const res = await fetch("/api/admin/reservations", { cache: "no-store" });
+      if (res.status === 401 || res.status === 503) {
+        setAuthed(false);
+        return;
+      }
+      if (!res.ok) throw new Error(`Error ${res.status}`);
       const data = await res.json();
       setRows(data.reservations);
       setOccupancy(data.occupancyNext30);
       setSubscribers(data.pushSubscribers ?? 0);
       setError(null);
+      setAuthed(true);
     } catch (err) {
-      if (err instanceof Error && err.message === "Token incorrecto") {
-        sessionStorage.removeItem("admin-token");
-        setToken("");
-      }
       setError(err instanceof Error ? err.message : "Error");
     }
   }, []);
 
   useEffect(() => {
-    const saved = sessionStorage.getItem("admin-token");
-    if (!saved) return;
-    setToken(saved);
-    const iv = setInterval(() => load(saved), 15_000);
-    load(saved);
-    return () => clearInterval(iv);
+    load();
   }, [load]);
 
-  if (!token) {
-    return (
-      <div className="mx-auto max-w-md px-6 py-32">
-        <p className="overline mb-4">Administración</p>
-        <h1 className="display text-4xl">Acceso del hotel</h1>
-        {error && <p className="mt-4 border border-gold p-3 text-xs text-gold">{error}</p>}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const clean = tokenInput.trim();
-            sessionStorage.setItem("admin-token", clean);
-            setToken(clean);
-            load(clean);
-          }}
-          className="mt-8 space-y-4"
-        >
-          <input type="password" placeholder="ADMIN_TOKEN" value={tokenInput}
-            onChange={(e) => setTokenInput(e.target.value)} className="input" required />
-          <button className="btn-gold w-full">Entrar</button>
-        </form>
-      </div>
-    );
+  useEffect(() => {
+    if (!authed) return;
+    const iv = setInterval(load, 15_000);
+    return () => clearInterval(iv);
+  }, [authed, load]);
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Error ${res.status}`);
+      setPassword("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    await fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
+    setRows([]);
+    setAuthed(false);
   }
 
   async function setStatus(id: string, status: string) {
     await fetch("/api/admin/reservations", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
-    load(token);
+    load();
   }
 
   async function sendPush(e: React.FormEvent) {
@@ -108,7 +112,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/push/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: pushTitle,
           body: pushBody,
@@ -129,20 +133,59 @@ export default function AdminPage() {
     }
   }
 
+  if (authed === null) {
+    return <div className="mx-auto max-w-md px-6 py-32"><p className="overline">Comprobando sesión…</p></div>;
+  }
+
+  if (!authed) {
+    return (
+      <div className="mx-auto max-w-md px-6 py-32">
+        <p className="overline mb-4">Panel del hotel</p>
+        <h1 className="display text-4xl">Iniciar sesión</h1>
+        {error && <p className="mt-4 border border-gold p-3 text-xs text-gold">{error}</p>}
+        <form onSubmit={login} className="mt-8 space-y-4">
+          <input
+            type="password"
+            placeholder="Contraseña del hotel"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="input"
+            required
+            autoFocus
+          />
+          <button className="btn-gold w-full" disabled={busy}>
+            {busy ? "Entrando…" : "Entrar"}
+          </button>
+        </form>
+        <p className="mt-4 text-[11px] text-bone-dim">
+          La sesión dura 12 horas en este navegador. Dev: contraseña «Admin123».
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-6 py-16 md:px-12">
-      <div className="mb-10 flex items-end justify-between">
+      <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="overline mb-3">Panel del hotel</p>
           <h1 className="display text-5xl">Reservas en tiempo real</h1>
         </div>
-        <div className="text-right">
-          <p className="overline">Llegadas próximas</p>
-          <p className="display text-4xl text-gold">{occupancy}</p>
+        <div className="flex items-center gap-8">
+          <div className="text-right">
+            <p className="overline">Llegadas próximas</p>
+            <p className="display text-4xl text-gold">{occupancy}</p>
+          </div>
+          <button
+            onClick={logout}
+            className="border border-line px-5 py-3 text-[10px] uppercase tracking-[0.25em] text-bone-dim transition-colors hover:border-gold hover:text-gold"
+          >
+            Cerrar sesión
+          </button>
         </div>
       </div>
 
-      {error && <p className="border border-gold p-4 text-sm text-gold">{error} — revise el token.</p>}
+      {error && <p className="mb-6 border border-gold p-4 text-sm text-gold">{error}</p>}
 
       <div className="overflow-x-auto border border-line">
         <table className="w-full text-left text-sm">
@@ -157,6 +200,13 @@ export default function AdminPage() {
             </tr>
           </thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="p-8 text-center text-xs text-bone-dim">
+                  Aún no hay reservas. Pruebe el flujo desde la web pública.
+                </td>
+              </tr>
+            )}
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-line transition-colors hover:bg-charcoal-2">
                 <td className="p-4 text-gold">{r.reference.toUpperCase()}</td>
@@ -187,7 +237,7 @@ export default function AdminPage() {
 
       {/* Composer de notificaciones push */}
       <div className="mt-12 border border-line p-8">
-        <div className="flex items-baseline justify-between">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
           <div>
             <p className="overline mb-2">Notificaciones push</p>
             <h2 className="display text-3xl">Enviar aviso al dispositivo</h2>
@@ -201,7 +251,7 @@ export default function AdminPage() {
           {[
             { t: "Tu check-in está listo", b: "Le esperamos hoy a partir de las 14:00. Su suite está preparada." },
             { t: "Oferta de última hora", b: "Últimas suites con un 15% de descuento para este fin de semana. Reserve directamente." },
-            { t: "Su suite está preparada", b: "La Suite Horizonte está lista. El concierge le espera en recepción." },
+            { t: "Su suite está preparada", b: "Su suite está lista. El concierge le espera en recepción." },
           ].map((tpl) => (
             <button
               key={tpl.t}
@@ -235,12 +285,6 @@ export default function AdminPage() {
           Manual: use este formulario para campañas, ofertas de última hora o avisos puntuales.
         </p>
       </div>
-
-      <p className="mt-6 text-xs text-bone-dim">
-        Gestión de inventario de suites: edite suites y bloquee fechas directamente en la base de
-        datos (modelos <code className="text-gold">Suite</code> e <code className="text-gold">InventoryBlock</code>) o desde un CMS.
-        Envío de push: <code className="text-gold">POST /api/push/send</code> con Bearer ADMIN_TOKEN.
-      </p>
     </div>
   );
 }

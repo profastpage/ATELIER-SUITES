@@ -1,20 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 /**
  * GET /api/admin/reservations — feed de reservas en tiempo real para el panel.
- * Protegido con ADMIN_TOKEN (Bearer). En producción, sustituir por sesión
- * administrativa real (Auth.js / Clerk / etc).
+ * Protegido con sesión del panel (cookie httpOnly) o Bearer ADMIN_TOKEN.
  */
 function denied(req: NextRequest) {
+  if (isAdminRequest(req)) return null;
   const token = process.env.ADMIN_TOKEN;
-  if (!token) {
+  if (!token && process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "ADMIN_TOKEN no configurado" }, { status: 503 });
   }
-  if (req.headers.get("authorization") !== `Bearer ${token}`) {
-    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
-  }
-  return null;
+  return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 }
 
 export async function GET(req: NextRequest) {

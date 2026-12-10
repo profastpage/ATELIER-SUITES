@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendPushToAll, pushConfigured } from "@/lib/push";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 /**
  * POST /api/push/send — Envía notificaciones push REALES (Web Push API / VAPID).
@@ -15,10 +16,10 @@ import { sendPushToAll, pushConfigured } from "@/lib/push";
  */
 export async function POST(req: NextRequest) {
   const token = process.env.ADMIN_TOKEN;
-  if (!token) {
+  if (!token && process.env.NODE_ENV === "production") {
     return NextResponse.json({ error: "ADMIN_TOKEN no configurado" }, { status: 503 });
   }
-  if (req.headers.get("authorization") !== `Bearer ${token}`) {
+  if (!isAdminRequest(req)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   if (!pushConfigured()) {
