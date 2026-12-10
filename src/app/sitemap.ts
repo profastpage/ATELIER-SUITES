@@ -3,6 +3,10 @@ import { prisma } from "@/lib/prisma";
 
 const BASE = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
+// El sitemap consulta la BD (suites); debe ser dinámico, no prerender en build
+// (en Vercel/build sin DATABASE_URL fallaría al intentar generar estáticamente).
+export const dynamic = "force-dynamic";
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const suites = await prisma.suite.findMany({
     where: { active: true },
