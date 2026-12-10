@@ -2,6 +2,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import SuiteBookingPanel from "@/components/SuiteBookingPanel";
+import Lightbox from "@/components/Lightbox";
 import { getLang } from "@/lib/i18n-server";
 import { dict } from "@/lib/i18n";
 import { suiteText, extraText } from "@/config/suite-i18n";
@@ -61,23 +62,11 @@ export default async function SuiteDetailPage({
             </ul>
           </div>
 
-          {/* Galería: todas las imágenes de la habitación */}
+          {/* Galería con visor Lightbox: clic para ver en grande */}
           {(suite.images as string[]).length > 2 && (
             <div className="rule mt-16 pt-8">
               <p className="overline mb-6">{lang === "en" ? "The room, in detail" : "La habitación, al detalle"}</p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {(suite.images as string[]).slice(1).map((src, i) => (
-                  <div key={i} className="relative aspect-[4/3] overflow-hidden">
-                    <Image
-                      src={src}
-                      alt={`${s.name} — ${i + 2}`}
-                      fill
-                      className="object-cover transition-transform duration-700 hover:scale-[1.03]"
-                      sizes="(max-width: 768px) 100vw, 40vw"
-                    />
-                  </div>
-                ))}
-              </div>
+              <Lightbox images={(suite.images as string[]).slice(1)} alt={s.name} />
             </div>
           )}
         </div>

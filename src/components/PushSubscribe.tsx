@@ -9,12 +9,34 @@ function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   ]);
 }
 
+/**
+ * Suscripción a notificaciones push del hotel, con ciclo completo:
+ * activar → (ventana de permiso SIEMPRE visible) → permitir → activadas
+ * → desactivar → volver a activar. Pensada para demostración a dueños de negocio.
+ */
 export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?: string; lang?: "es" | "en" }) {
   const en = lang === "en";
+  const t = {
+    ask: en ? "Get alerts (check-in, suite ready, offers)" : "Recibir avisos (check-in, suite lista, ofertas)",
+    on: en ? "Notifications enabled" : "Notificaciones activadas",
+    off: en ? "Turn off" : "Desactivar",
+    title: en ? "The hotel would like to send you notifications" : "El hotel desea enviarle notificaciones",
+    body: en
+      ? "«Your check-in is ready», «Your suite is prepared», early offers. No spam: only your stay."
+      : "«Su check-in está listo», «Su suite está preparada», ofertas anticipadas. Nada de correo basura: solo su estadía.",
+    allow: en ? "Allow" : "Permitir",
+    noThanks: en ? "No, thanks" : "No, gracias",
+    denied: en
+      ? "Notifications are blocked in this browser. Re-enable them from the padlock icon in the address bar (Notifications → Allow), then press the button again."
+      : "Las notificaciones están bloqueadas en este navegador. Actívelas desde el candado de la barra de direcciones (Notificaciones → Permitir) y vuelva a pulsar el botón.",
+    unsupported: en ? "Notifications not supported in this browser" : "Notificaciones no soportadas en este navegador",
+  };
+
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
 
   const save = useCallback(
     async (sub: PushSubscription) => {
@@ -30,27 +52,22 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
   );
 
   const subscribe = useCallback(async () => {
-    if (!("serviceWorker" in navigator)) throw new Error(en ? "Service Worker not supported" : "Service Worker no soportado");
-    if (!("PushManager" in window)) throw new Error(en ? "Push not supported in this browser" : "Push no soportado en este navegador");
+    if (!("serviceWorker" in navigator)) throw new Error(t.unsupported);
+    if (!("PushManager" in window)) throw new Error(t.unsupported);
 
-    // Registramos explícitamente (idempotente) para obtener el error real si falla
     const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    if (reg.installing || reg.waiting) {
-      await withTimeout(
-        new Promise<void>((resolve) => {
-          const worker = reg.installing ?? reg.waiting;
-          if (!worker) return resolve();
-          worker.addEventListener("statechange", () => {
-            if (worker.state === "activated") resolve();
-          });
-        }),
+    // El SW usa skipWaiting (se auto-activa al actualizarse); basta esperar
+    // a que exista un registro activo para este origen.
+    let active = reg.active;
+    if (!active) {
+      active = await withTimeout(
+        navigator.serviceWorker.ready.then((r) => r.active),
         15_000,
         en ? "The Service Worker did not activate (check /sw.js)" : "El Service Worker no se activó (revisa /sw.js)",
       );
     }
-    await withTimeout(navigator.serviceWorker.ready, 12_000, en ? "The Service Worker did not activate (check /sw.js)" : "El Service Worker no se activó (revisa /sw.js)");
+    if (!active) throw new Error(en ? "The Service Worker did not activate (check /sw.js)" : "El Service Worker no se activó (revisa /sw.js)");
 
-    // Si ya existe suscripción, la reenviamos al backend
     const existing = await reg.pushManager.getSubscription();
     if (existing) {
       await save(existing);
@@ -72,7 +89,7 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
       applicationServerKey: urlBase64ToUint8Array(vapid),
     });
     await save(sub);
-  }, [save, en]);
+  }, [save, en, t.unsupported]);
 
   useEffect(() => {
     if (!("Notification" in window) || !("serviceWorker" in navigator)) {
@@ -84,25 +101,51 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
       .then((reg) => reg.pushManager.getSubscription())
       .then((sub) => setSubscribed(Boolean(sub)))
       .catch(() => {});
+  }, []);
 
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "RESUBSCRIBE") {
-        subscribe().catch((err) => setError(String(err)));
+  /** Ventana propia SIEMPRE visible antes del permiso nativo del navegador. */
+  function requestFlow() {
+    setError(null);
+    setAskOpen(true);
+  }
+
+  async function allow() {
+    setAskOpen(false);
+    setBusy(true);
+    try {
+      let result = Notification.permission;
+      if (result === "default") {
+        // El navegador muestra SU ventana; con timeout para no quedar colgado
+        result = await withTimeout(
+          Notification.requestPermission(),
+          60_000,
+          en ? "Permission prompt timed out" : "La ventana de permiso expiró; inténtelo de nuevo",
+        );
       }
-    };
-    navigator.serviceWorker.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
-  }, [subscribe]);
+      setPermission(result);
+      if (result !== "granted") {
+        setError(result === "denied" ? t.denied : t.unsupported);
+        return;
+      }
+      await subscribe();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
-  async function enablePush() {
+  async function disable() {
     setBusy(true);
     setError(null);
     try {
-      let result = Notification.permission;
-      if (result === "default") result = await Notification.requestPermission();
-      setPermission(result);
-      if (result !== "granted") throw new Error(en ? "Notification permission not granted" : "Permiso de notificaciones no concedido");
-      await subscribe();
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      const sub = reg && (await reg.pushManager.getSubscription());
+      if (sub) {
+        await sub.unsubscribe();
+        await fetch(`/api/push/subscribe?endpoint=${encodeURIComponent(sub.endpoint)}`, { method: "DELETE" }).catch(() => {});
+      }
+      setSubscribed(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -112,19 +155,41 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
 
   if (permission === "unsupported") return null;
 
-  if (subscribed) {
-    return <p className="text-xs uppercase tracking-widest text-bone-dim">{en ? "Notifications enabled" : "Notificaciones activadas"}</p>;
-  }
-
   return (
     <div>
-      <button onClick={enablePush} disabled={busy} className="btn-ghost">
-        {busy ? (en ? "One moment…" : "Un momento…") : en ? "Get alerts (check-in, suite ready, offers)" : "Recibir avisos (check-in, suite lista, ofertas)"}
-      </button>
-      {error && (
-        <p className="mt-3 border border-gold/40 bg-gold/10 p-3 text-xs text-gold">
-          {error}
-        </p>
+      {subscribed ? (
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="flex items-center gap-2 text-xs uppercase tracking-widest text-gold">
+            <span className="inline-block h-1.5 w-1.5 bg-gold" />
+            {t.on}
+          </p>
+          <button onClick={disable} disabled={busy} className="text-[10px] uppercase tracking-widest text-bone-dim underline underline-offset-4 hover:text-gold">
+            {busy ? "…" : t.off}
+          </button>
+        </div>
+      ) : (
+        <button onClick={requestFlow} disabled={busy} className="btn-ghost">
+          {busy ? (en ? "One moment…" : "Un momento…") : t.ask}
+        </button>
+      )}
+      {error && <p className="mt-3 border border-gold/40 bg-gold/10 p-3 text-xs text-gold">{error}</p>}
+
+      {askOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/90 px-6" role="dialog" aria-modal="true">
+          <div className="w-full max-w-sm border border-gold bg-charcoal-2 p-8">
+            <p className="overline mb-4">{en ? "Hotel notifications" : "Notificaciones del hotel"}</p>
+            <p className="display text-xl leading-snug">{t.title}</p>
+            <p className="mt-3 text-xs leading-loose text-bone-dim">{t.body}</p>
+            <div className="mt-8 grid grid-cols-2 gap-3">
+              <button onClick={() => setAskOpen(false)} className="btn-ghost text-xs">
+                {t.noThanks}
+              </button>
+              <button onClick={allow} disabled={busy} className="btn-gold text-xs disabled:opacity-40">
+                {busy ? "…" : t.allow}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
