@@ -142,6 +142,13 @@ export function buildConfirmationEmail(
             : "Política del hotel: check-in a partir de las 14:00, check-out a las 12:00. Cancelación gratuita hasta 7 días antes de la llegada. Su concierge le escribirá por WhatsApp para preparar su llegada."
         }
       </p>
+      <p style="margin-top:16px;color:#a9a39a;font-size:13px;line-height:1.7;">
+        ${
+          en
+            ? `If there is anything we can do for you before your arrival — a celebration, a dietary preference, an early check-in — write to us on <a href="https://wa.me/51933667414" style="color:#b39159;">WhatsApp +51 933 667 414</a>. It will be a pleasure to take care of every detail.`
+            : `Si hay algo que podamos hacer por usted antes de su llegada — una celebración, una preferencia de cocina, un check-in anticipado — escríbanos al <a href="https://wa.me/51933667414" style="color:#b39159;">WhatsApp +51 933 667 414</a>. Será un placer cuidar cada detalle.`
+        }
+      </p>
     </div>
   </div>`;
 
@@ -225,7 +232,9 @@ export async function sendHotelNotification(
       <tr><td style="padding:8px 0;color:#a9a39a">Suite</td><td>${res.suiteName}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Huésped</td><td>${res.guestName}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Email</td><td>${details.guestEmail}</td></tr>
-      <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone}</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone} ${
+    (() => { const d = details.guestPhone.replace(/\D/g, ""); return d ? `<a href="https://wa.me/${d}" style="color:#b39159;text-decoration:none;border:1px solid #b39159;padding:4px 10px;margin-left:8px;">ESCRIBIR AL HUÉSPED</a>` : ""; })()
+  }</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Fechas</td><td>${res.checkIn.toLocaleDateString("es-PE", { timeZone: "UTC" })} → ${res.checkOut.toLocaleDateString("es-PE", { timeZone: "UTC" })}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Huéspedes</td><td>${res.guests}</td></tr>
       ${res.extras.map((e) => `<tr><td style="padding:8px 0;color:#a9a39a">Extra</td><td>${e.name} × ${e.quantity} — ${money(e.unitPrice * e.quantity, res.currency)}</td></tr>`).join("")}

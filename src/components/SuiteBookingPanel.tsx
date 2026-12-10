@@ -406,7 +406,7 @@ export default function SuiteBookingPanel({
                   setGuest((g) => ({ ...g, phone: normalizeNational(g.phone, dial) }));
                   setDial(nd);
                 }}
-                className={`${inputCls} w-32 cursor-pointer !px-2 text-center`}
+                className={`${inputCls} w-[7.5rem] shrink-0 cursor-pointer`}
               >
                 {COUNTRIES.map((c) => (
                   <option key={c.code} value={c.dial} className="bg-charcoal">
@@ -418,12 +418,18 @@ export default function SuiteBookingPanel({
                 required
                 type="tel"
                 inputMode="tel"
+                autoComplete="tel-national"
                 placeholder={d.bPhone}
                 value={guest.phone}
                 onChange={(e) => setGuest({ ...guest, phone: normalizeNational(e.target.value, dial) })}
-                className={inputCls + " flex-1"}
+                className={inputCls + " min-w-0 flex-1"}
               />
             </div>
+            <p className="text-[10px] leading-relaxed text-bone-dim">
+              {lang === "en"
+                ? "We use your WhatsApp only to welcome you and coordinate your arrival."
+                : "Usamos su WhatsApp solo para darle la bienvenida y coordinar su llegada."}
+            </p>
             <textarea
               placeholder={d.bNotes}
               rows={2}
