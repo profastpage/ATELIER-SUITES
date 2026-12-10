@@ -397,16 +397,16 @@ export default function SuiteBookingPanel({
               onChange={(e) => setGuest({ ...guest, email: e.target.value })}
               className={inputCls}
             />
-            <div className="flex gap-2">
+            <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-2">
               <select
-                aria-label="Country code"
+                aria-label={lang === "en" ? "Country code" : "Prefijo de país"}
                 value={dial}
                 onChange={(e) => {
                   const nd = e.target.value;
                   setGuest((g) => ({ ...g, phone: normalizeNational(g.phone, dial) }));
                   setDial(nd);
                 }}
-                className={`${inputCls} w-[7.5rem] shrink-0 cursor-pointer`}
+                className={`${inputCls} shrink-0 cursor-pointer`}
               >
                 {COUNTRIES.map((c) => (
                   <option key={c.code} value={c.dial} className="bg-charcoal">
@@ -422,7 +422,7 @@ export default function SuiteBookingPanel({
                 placeholder={d.bPhone}
                 value={guest.phone}
                 onChange={(e) => setGuest({ ...guest, phone: normalizeNational(e.target.value, dial) })}
-                className={inputCls + " min-w-0 flex-1"}
+                className={inputCls}
               />
             </div>
             <p className="text-[10px] leading-relaxed text-bone-dim">
