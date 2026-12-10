@@ -9,6 +9,9 @@ out/
 dev.db
 prisma/dev.db
 
+# Snapshot SQLite sembrado para el despliegue de demostración en Vercel
+!prisma/demo.db
+
 # Secretos / entorno local
 .env
 .env.local
