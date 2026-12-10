@@ -79,6 +79,7 @@ export default function SuiteBookingPanel({
   const [availability, setAvailability] = useState<Availability>("idle");
   const [guest, setGuest] = useState({ name: "", email: "", phone: "", notes: "" });
   const [dial, setDial] = useState("51"); // Perú por defecto
+  const [showExtras, setShowExtras] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -347,8 +348,21 @@ export default function SuiteBookingPanel({
           </button>
 
           <div>
-            <p className="overline mb-3">{d.bCompleteStay}</p>
-            <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowExtras((v) => !v)}
+              className="flex w-full items-center justify-between border border-line px-4 py-3 text-left transition-colors hover:border-gold"
+            >
+              <span className="text-xs uppercase tracking-widest text-bone-dim">
+                {d.bCompleteStay}{" "}
+                <span className="text-gold">
+                  ({Object.keys(selected).length > 0 ? `${Object.keys(selected).length} ${lang === "en" ? "added" : "añadidos"}` : lang === "en" ? "optional" : "opcional"})
+                </span>
+              </span>
+              <span className="text-gold">{showExtras ? "−" : "+"}</span>
+            </button>
+            {showExtras && (
+              <div className="mt-3 space-y-2">
               {extras.map((e) => {
                 const qty = selected[e.id];
                 return (
@@ -378,7 +392,8 @@ export default function SuiteBookingPanel({
                   </div>
                 );
               })}
-            </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-3 border-t border-line pt-5">

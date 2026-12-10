@@ -239,6 +239,16 @@ async function main() {
     if (hasRes === 0) await prisma.suite.delete({ where: { id: s.id } });
     else console.warn(`Conservada por tener reservas: ${s.id}`);
   }
+  // Retira extras antiguos (solo si no están referenciados por reservas)
+  const extraSlugs = extras.map((e) => e.slug);
+  const orphanExtras = await prisma.extra.findMany({ where: { slug: { notIn: extraSlugs } }, select: { id: true, name: true } });
+  for (const e of orphanExtras) {
+    try {
+      await prisma.extra.delete({ where: { id: e.id } });
+    } catch {
+      console.warn(`Extra conservado por tener reservas: ${e.name}`);
+    }
+  }
   console.log(`Seed OK: ${suites.length} suites, ${extras.length} extras`);
 }
 
