@@ -18,7 +18,7 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
   const en = lang === "en";
   const t = {
     ask: en ? "Get alerts (check-in, suite ready, offers)" : "Recibir avisos (check-in, suite lista, ofertas)",
-    on: en ? "Notifications enabled" : "Notificaciones activadas",
+    on: en ? "Notifications active" : "Notificaciones activas",
     off: en ? "Turn off" : "Desactivar",
     title: en ? "The hotel would like to send you notifications" : "El hotel desea enviarle notificaciones",
     body: en
@@ -158,14 +158,22 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
   return (
     <div>
       {subscribed ? (
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="flex items-center gap-2 text-xs uppercase tracking-widest text-gold">
-            <span className="inline-block h-1.5 w-1.5 bg-gold" />
-            {t.on}
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+              <span className="absolute inline-flex h-full w-full animate-ping bg-green-400 opacity-60" />
+              <span className="relative inline-flex h-2.5 w-2.5 bg-green-500" />
+            </span>
+            <p className="text-xs uppercase tracking-widest text-green-400">{t.on}</p>
+            <button onClick={disable} disabled={busy} className="text-[10px] uppercase tracking-widest text-bone-dim underline underline-offset-4 hover:text-gold">
+              {busy ? "…" : t.off}
+            </button>
+          </div>
+          <p className="mt-2 pl-5 text-[10px] leading-relaxed text-bone-dim">
+            {en
+              ? "This device is connected to the hotel's alert channel. Send a test alert from the admin panel to see it live."
+              : "Este dispositivo está conectado al canal de avisos del hotel. Envíe una prueba desde el panel del hotel para verlo en vivo."}
           </p>
-          <button onClick={disable} disabled={busy} className="text-[10px] uppercase tracking-widest text-bone-dim underline underline-offset-4 hover:text-gold">
-            {busy ? "…" : t.off}
-          </button>
         </div>
       ) : (
         <button onClick={requestFlow} disabled={busy} className="btn-ghost">
