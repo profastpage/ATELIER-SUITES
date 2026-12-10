@@ -90,6 +90,8 @@ export interface Dict {
   cConfirmed: string;
   cWelcome: string;
   cSent: string;
+  cCopy: string;
+  cCopied: string;
   cRef: string;
   cSuite: string;
   cDates: string;
@@ -201,6 +203,8 @@ const es: Dict = {
   cDates: "Fechas",
   cNightsGuests: (n, g) => `${n} ${n === 1 ? "noche" : "noches"} · ${g} ${g === 1 ? "huésped" : "huéspedes"}`,
   cExtras: "Extras incluidos",
+  cCopy: "Copiar código",
+  cCopied: "¡Copiado!",
   cTotal: "Total",
   cNotifTitle: "Notificaciones del hotel",
   cNotifBody:
@@ -308,6 +312,8 @@ const en: Dict = {
   cDates: "Dates",
   cNightsGuests: (n, g) => `${n} ${n === 1 ? "night" : "nights"} · ${g} ${g === 1 ? "guest" : "guests"}`,
   cExtras: "Included extras",
+  cCopy: "Copy code",
+  cCopied: "Copied!",
   cTotal: "Total",
   cNotifTitle: "Hotel notifications",
   cNotifBody:

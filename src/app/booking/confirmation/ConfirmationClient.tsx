@@ -19,7 +19,7 @@ interface ResData {
   nights: number;
   total: number;
   currency: string;
-  extras: { name: string; quantity: number }[];
+  extras: { name: string; quantity: number; unitPrice: number }[];
 }
 
 export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
@@ -32,6 +32,27 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
   const [error, setError] = useState(false);
   const [guestEmail, setGuestEmail] = useState<string | undefined>(undefined);
   const [lookup, setLookup] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  function copyReference() {
+    if (!res) return;
+    const code = res.reference.toUpperCase();
+    const done = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).then(done).catch(done);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      done();
+    }
+  }
 
   useEffect(() => {
     if (!ref) return;
@@ -126,7 +147,16 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
       <div className="mt-12 border border-line">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-4">
           <p className="overline">{d.cRef}</p>
-          <p className="min-w-0 break-all text-sm tracking-[0.2em] text-gold">{res.reference.toUpperCase()}</p>
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 break-all text-sm tracking-[0.2em] text-gold">{res.reference.toUpperCase()}</p>
+            <button
+              type="button"
+              onClick={copyReference}
+              className="border border-gold px-3 py-1 text-[10px] uppercase tracking-[0.2em] text-gold transition-colors hover:bg-gold hover:text-charcoal"
+            >
+              {copied ? d.cCopied : d.cCopy}
+            </button>
+          </div>
         </div>
         <div className="grid gap-6 px-6 py-8 md:grid-cols-2">
           <div>
@@ -145,8 +175,16 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
               <p className="overline mb-2">{d.cExtras}</p>
               <ul className="text-sm text-bone-dim">
                 {res.extras.map((e) => (
-                  <li key={e.name}>
-                    · {e.name} × {e.quantity}
+                  <li key={e.name} className="flex justify-between gap-4 border-b border-line/60 py-1 last:border-b-0">
+                    <span>
+                      · {e.name} × {e.quantity}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatCents(e.unitPrice, res.currency, locale)} × {e.quantity} ={" "}
+                      <span className="text-bone">
+                        {formatCents(e.unitPrice * e.quantity, res.currency, locale)}
+                      </span>
+                    </span>
                   </li>
                 ))}
               </ul>

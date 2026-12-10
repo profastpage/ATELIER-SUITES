@@ -22,6 +22,41 @@ interface ExtraLite {
 
 type Availability = "idle" | "checking" | "free" | "busy";
 
+/** Países frecuentes: el huésped elige su prefijo con bandera (Perú por defecto). */
+const COUNTRIES: { code: string; name: string; dial: string; flag: string }[] = [
+  { code: "PE", name: "Perú", dial: "51", flag: "🇵🇪" },
+  { code: "US", name: "United States", dial: "1", flag: "🇺🇸" },
+  { code: "ES", name: "España", dial: "34", flag: "🇪🇸" },
+  { code: "MX", name: "México", dial: "52", flag: "🇲🇽" },
+  { code: "AR", name: "Argentina", dial: "54", flag: "🇦🇷" },
+  { code: "CL", name: "Chile", dial: "56", flag: "🇨🇱" },
+  { code: "CO", name: "Colombia", dial: "57", flag: "🇨🇴" },
+  { code: "BR", name: "Brasil", dial: "55", flag: "🇧🇷" },
+  { code: "EC", name: "Ecuador", dial: "593", flag: "🇪🇨" },
+  { code: "BO", name: "Bolivia", dial: "591", flag: "🇧🇴" },
+  { code: "VE", name: "Venezuela", dial: "58", flag: "🇻🇪" },
+  { code: "UY", name: "Uruguay", dial: "598", flag: "🇺🇾" },
+  { code: "PY", name: "Paraguay", dial: "595", flag: "🇵🇾" },
+  { code: "CA", name: "Canada", dial: "1", flag: "🇨🇦" },
+  { code: "GB", name: "United Kingdom", dial: "44", flag: "🇬🇧" },
+  { code: "FR", name: "France", dial: "33", flag: "🇫🇷" },
+  { code: "DE", name: "Deutschland", dial: "49", flag: "🇩🇪" },
+  { code: "IT", name: "Italia", dial: "39", flag: "🇮🇹" },
+  { code: "NL", name: "Nederland", dial: "31", flag: "🇳🇱" },
+  { code: "AU", name: "Australia", dial: "61", flag: "🇦🇺" },
+  { code: "JP", name: "日本", dial: "81", flag: "🇯🇵" },
+  { code: "CN", name: "中国", dial: "86", flag: "🇨🇳" },
+  { code: "KR", name: "대한민국", dial: "82", flag: "🇰🇷" },
+  { code: "IN", name: "India", dial: "91", flag: "🇮🇳" },
+];
+
+/** Acepta "+51 933 667 414", "933667414" o "51933667414" y devuelve solo dígitos sin el prefijo del país */
+function normalizeNational(raw: string, dial: string): string {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith(dial)) digits = digits.slice(dial.length);
+  return digits;
+}
+
 export default function SuiteBookingPanel({
   suite,
   extras,
@@ -43,6 +78,7 @@ export default function SuiteBookingPanel({
   const [step, setStep] = useState<"dates" | "guest">("dates");
   const [availability, setAvailability] = useState<Availability>("idle");
   const [guest, setGuest] = useState({ name: "", email: "", phone: "", notes: "" });
+  const [dial, setDial] = useState("51"); // Perú por defecto
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -136,7 +172,7 @@ export default function SuiteBookingPanel({
           suiteId: suite.id,
           guestName: guest.name,
           guestEmail: guest.email,
-          guestPhone: guest.phone,
+          guestPhone: `+${dial}${normalizeNational(guest.phone, dial)}`,
           checkIn: new Date(checkIn).toISOString(),
           checkOut: new Date(checkOut).toISOString(),
           guests,
@@ -262,12 +298,20 @@ export default function SuiteBookingPanel({
                 </span>
                 <span>{formatCents(roomTotal, suite.currency, locale)}</span>
               </div>
-              {extrasTotal > 0 && (
-                <div className="flex justify-between py-1 text-bone-dim">
-                  <span>{d.bExtras}</span>
-                  <span>{formatCents(extrasTotal, suite.currency, locale)}</span>
-                </div>
-              )}
+              {Object.entries(selected).map(([id, qty]) => {
+                const e = extras.find((x) => x.id === id);
+                if (!e) return null;
+                return (
+                  <div key={id} className="flex justify-between py-1 text-bone-dim">
+                    <span>
+                      {e.name} × {qty}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatCents(e.unitPrice * qty, suite.currency, locale)}
+                    </span>
+                  </div>
+                );
+              })}
               <div className="mt-3 flex justify-between border-t border-line pt-3 text-base">
                 <span>{d.bTotal}</span>
                 <span className="text-gold">{formatCents(total, suite.currency, locale)}</span>
@@ -353,14 +397,33 @@ export default function SuiteBookingPanel({
               onChange={(e) => setGuest({ ...guest, email: e.target.value })}
               className={inputCls}
             />
-            <input
-              required
-              type="tel"
-              placeholder={d.bPhone}
-              value={guest.phone}
-              onChange={(e) => setGuest({ ...guest, phone: e.target.value })}
-              className={inputCls}
-            />
+            <div className="flex gap-2">
+              <select
+                aria-label="Country code"
+                value={dial}
+                onChange={(e) => {
+                  const nd = e.target.value;
+                  setGuest((g) => ({ ...g, phone: normalizeNational(g.phone, dial) }));
+                  setDial(nd);
+                }}
+                className={`${inputCls} w-32 cursor-pointer !px-2 text-center`}
+              >
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.dial} className="bg-charcoal">
+                    {c.flag} +{c.dial}
+                  </option>
+                ))}
+              </select>
+              <input
+                required
+                type="tel"
+                inputMode="tel"
+                placeholder={d.bPhone}
+                value={guest.phone}
+                onChange={(e) => setGuest({ ...guest, phone: normalizeNational(e.target.value, dial) })}
+                className={inputCls + " flex-1"}
+              />
+            </div>
             <textarea
               placeholder={d.bNotes}
               rows={2}
@@ -370,9 +433,31 @@ export default function SuiteBookingPanel({
             />
           </div>
 
-          <div className="flex justify-between border-t border-line pt-4 text-base">
-            <span>{d.bTotal}</span>
-            <span className="text-gold">{formatCents(total, suite.currency, locale)}</span>
+          <div className="border-t border-line pt-4 text-sm">
+            <div className="flex justify-between py-1 text-bone-dim">
+              <span>
+                {suite.name} · {nights} {d.night(nights)}
+              </span>
+              <span className="tabular-nums">{formatCents(roomTotal, suite.currency, locale)}</span>
+            </div>
+            {Object.entries(selected).map(([id, qty]) => {
+              const e = extras.find((x) => x.id === id);
+              if (!e) return null;
+              return (
+                <div key={id} className="flex justify-between py-1 text-bone-dim">
+                  <span>
+                    {e.name} × {qty}
+                  </span>
+                  <span className="tabular-nums">
+                    {formatCents(e.unitPrice * qty, suite.currency, locale)}
+                  </span>
+                </div>
+              );
+            })}
+            <div className="mt-3 flex justify-between border-t border-line pt-3 text-base">
+              <span>{d.bTotal}</span>
+              <span className="text-gold">{formatCents(total, suite.currency, locale)}</span>
+            </div>
           </div>
 
           {error && <p className="border border-gold bg-gold/10 p-3 text-xs text-gold">{error}</p>}

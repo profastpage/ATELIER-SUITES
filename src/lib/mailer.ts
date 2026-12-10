@@ -97,7 +97,10 @@ export function buildConfirmationEmail(
 
   const extrasRows = res.extras.length
     ? res.extras
-        .map((e) => `<tr><td style="padding:8px 0;border-bottom:1px solid #222;">${e.name} × ${e.quantity}</td></tr>`)
+        .map(
+          (e) =>
+            `<tr><td style="padding:8px 0;border-bottom:1px solid #222;">${e.name} × ${e.quantity}</td><td style="padding:8px 0;border-bottom:1px solid #222;text-align:right;white-space:nowrap;">${money(e.unitPrice, res.currency, en ? "en-US" : "es-PE")} × ${e.quantity} = <span style="color:#e8e3d9;">${money(e.unitPrice * e.quantity, res.currency, en ? "en-US" : "es-PE")}</span></td></tr>`,
+        )
         .join("")
     : "";
 
@@ -116,6 +119,11 @@ export function buildConfirmationEmail(
     </div>
     <div style="margin:0 48px;border-top:1px solid #262a33;border-bottom:1px solid #262a33;padding:24px 0;">
       <p style="margin:0 0 16px;letter-spacing:0.2em;font-size:11px;color:#b39159;">${en ? "REFERENCE" : "REFERENCIA"} ${res.reference.toUpperCase()}</p>
+      <p style="margin:0 0 20px;background:#161a22;border:1px solid #b39159;padding:14px 18px;font-size:15px;">
+        ${en ? "Your booking code is:" : "El código de su reserva es:"}
+        <strong style="display:block;margin-top:8px;font-size:24px;letter-spacing:0.2em;color:#b39159;">${res.reference.toUpperCase()}</strong>
+        <span style="font-size:11px;color:#a9a39a;">${en ? "Use it at " + appUrl + "/account to find your booking" : "Úselo en " + appUrl + "/account para encontrar su reserva"}</span>
+      </p>
       <p style="margin:0;font-family:Georgia,serif;font-size:22px;">${res.suiteName}</p>
       <p style="margin:8px 0 0;color:#a9a39a;">
         ${fmtDate(res.checkIn)} — ${fmtDate(res.checkOut)} · ${res.guests} ${en ? (res.guests === 1 ? "guest" : "guests") : res.guests === 1 ? "huésped" : "huéspedes"}
@@ -220,6 +228,7 @@ export async function sendHotelNotification(
       <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Fechas</td><td>${res.checkIn.toLocaleDateString("es-PE", { timeZone: "UTC" })} → ${res.checkOut.toLocaleDateString("es-PE", { timeZone: "UTC" })}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Huéspedes</td><td>${res.guests}</td></tr>
+      ${res.extras.map((e) => `<tr><td style="padding:8px 0;color:#a9a39a">Extra</td><td>${e.name} × ${e.quantity} — ${money(e.unitPrice * e.quantity, res.currency)}</td></tr>`).join("")}
       <tr><td style="padding:8px 0;color:#a9a39a">Total</td><td>${money(res.total, res.currency)}</td></tr>
       ${details.notes ? `<tr><td style="padding:8px 0;color:#a9a39a">Notas</td><td>${details.notes}</td></tr>` : ""}
     </table>

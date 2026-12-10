@@ -293,8 +293,12 @@ export async function GET(req: NextRequest) {
   const ref = req.nextUrl.searchParams.get("ref");
   if (!ref) return NextResponse.json({ error: "ref requerido" }, { status: 400 });
 
+  // Acepta "ME8A6M", "ATS-ME8A6M", "ats-me8a6m", con espacios o guiones bajos
+  const clean = ref.trim().toUpperCase().replace(/[\s_-]+/g, "");
+  const candidate = clean.startsWith("ATS-") ? clean : `ATS-${clean}`;
+
   const reservation = await prisma.reservation.findFirst({
-    where: { reference: { in: [ref, ref.toLowerCase(), ref.toUpperCase()] } },
+    where: { reference: { in: [ref, ref.toLowerCase(), ref.toUpperCase(), clean, candidate] } },
     include: { suite: { select: { name: true, slug: true } }, extras: true },
   });
   if (!reservation) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
@@ -311,7 +315,7 @@ export async function GET(req: NextRequest) {
       nights: reservation.nights,
       total: reservation.total,
       currency: reservation.currency,
-      extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity })),
+      extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
     },
   });
 }
