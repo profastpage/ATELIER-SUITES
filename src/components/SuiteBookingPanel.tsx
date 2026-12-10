@@ -56,6 +56,15 @@ export default function SuiteBookingPanel({
       : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Franja de disponibilidad por día (próximos 14 días de ESTA suite)
+  const [daySlots, setDaySlots] = useState<{ date: string; available: number; total: number }[]>([]);
+
+  useEffect(() => {
+    fetch(`/api/availability/calendar?suiteId=${suite.id}`)
+      .then((r) => r.json())
+      .then((d) => setDaySlots((d.slots ?? []).slice(0, 14)))
+      .catch(() => setDaySlots([]));
+  }, [suite.id]);
 
   /** Fecha local en formato YYYY-MM-DD (evita el desfase UTC en Lima). */
   const isoDay = (d: Date) =>
@@ -268,6 +277,36 @@ export default function SuiteBookingPanel({
               {availability === "free" && d.bAvailable}
               {availability === "busy" && d.bUnavailable}
             </p>
+          )}
+
+          {/* Franja de los próximos 14 días: días reservados quedan visiblemente bloqueados */}
+          {daySlots.length > 0 && (
+            <div className="border-t border-line pt-4">
+              <p className="overline mb-2">{lang === "en" ? "Next 14 days" : "Próximos 14 días"}</p>
+              <div className="grid grid-cols-7 gap-1">
+                {daySlots.map((slot) => {
+                  const day = new Date(`${slot.date}T12:00:00`);
+                  const full = slot.available === 0;
+                  return (
+                    <div
+                      key={slot.date}
+                      title={full ? (lang === "en" ? "Fully booked" : "Completo") : `${slot.available} ${lang === "en" ? "free" : "libres"}`}
+                      className={`border px-1 py-2 text-center ${
+                        full ? "border-line bg-charcoal-2 opacity-50" : "border-line"
+                      } ${checkIn === slot.date || checkOut === slot.date ? "border-gold" : ""}`}
+                    >
+                      <p className={`text-[9px] uppercase ${full ? "text-bone-dim line-through" : "text-bone-dim"}`}>
+                        {day.toLocaleDateString(locale, { weekday: "narrow" })}
+                      </p>
+                      <p className={`text-xs ${full ? "text-red-400" : "text-bone"}`}>{day.getDate()}</p>
+                      <p className={`text-[9px] ${full ? "text-red-400/80" : "text-gold"}`}>
+                        {full ? (lang === "en" ? "Full" : "Lleno") : slot.available}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {nights > 0 && (

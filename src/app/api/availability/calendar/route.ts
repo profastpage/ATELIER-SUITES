@@ -1,21 +1,28 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/availability/calendar
- * Devuelve los próximos 30 días con el nº de suites libres cada día.
+ * GET /api/availability/calendar[?suiteId=xxx]
+ * Devuelve los próximos 30 días con las unidades libres cada día.
+ * - Sin suiteId: unidades libres de TODO el hotel (suma de todas las suites).
+ * - Con suiteId: unidades libres de ESA suite (respetando Suite.units).
  * El cliente pinta el calendario en tiempo real con esta respuesta.
  */
-export async function GET() {
-  const totalSuites = await prisma.suite.count({ where: { active: true } });
+export async function GET(req: NextRequest) {
+  const suiteId = req.nextUrl.searchParams.get("suiteId");
+  const suites = await prisma.suite.findMany({
+    where: { active: true, ...(suiteId ? { id: suiteId } : {}) },
+    select: { id: true, units: true },
+  });
 
   const reservations = await prisma.reservation.findMany({
     where: {
       status: { in: ["PENDING", "CONFIRMED"] },
       checkOut: { gt: new Date() },
       checkIn: { lt: new Date(Date.now() + 30 * 86_400_000) },
+      ...(suiteId ? { suiteId } : {}),
     },
     select: { suiteId: true, checkIn: true, checkOut: true },
   });
@@ -31,23 +38,27 @@ export async function GET() {
   ];
 
   const slots = [];
+  // Días en UTC midnight: consistente con las reservas (guardadas como UTC midnight)
   const start = new Date();
-  start.setHours(0, 0, 0, 0);
+  const startUtc = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
 
   for (let i = 0; i < 30; i++) {
-    const day = new Date(start.getTime() + i * 86_400_000);
-    const dayEnd = new Date(day.getTime() + 86_400_000);
+    const day = new Date(startUtc + i * 86_400_000);
+    const dayEnd = new Date(startUtc + (i + 1) * 86_400_000);
 
-    // Suites distintas ocupadas ese día (no nº de reservas)
-    const occupied = new Set(
-      spans.filter((r) => r.s < dayEnd && r.e > day).map((r) => r.suite),
-    ).size;
+    // Unidades libres por suite: units - reservas solapadas (bloqueo → 0)
+    let available = 0;
+    for (const s of suites) {
+      const overlapping = spans.filter((sp) => sp.suite === s.id && sp.s < dayEnd && sp.e > day).length;
+      available += Math.max(0, Math.max(1, s.units) - overlapping);
+    }
 
     slots.push({
       date: day.toISOString().slice(0, 10),
-      available: Math.max(0, totalSuites - occupied),
+      available,
+      total: suites.reduce((sum, s) => sum + Math.max(1, s.units), 0),
     });
   }
 
-  return NextResponse.json({ totalSuites, slots });
+  return NextResponse.json({ totalUnits: suites.reduce((sum, s) => sum + Math.max(1, s.units), 0), slots });
 }
