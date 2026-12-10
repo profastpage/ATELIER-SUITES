@@ -111,6 +111,8 @@ export interface Dict {
   cLookupTitle: string;
   cRefPlaceholder: string;
   cRefButton: string;
+  cPassButton: string;
+  cPassHint: string;
 }
 
 const es: Dict = {
@@ -208,7 +210,7 @@ const es: Dict = {
   cTotal: "Total",
   cNotifTitle: "Notificaciones del hotel",
   cNotifBody:
-    "Reciba avisos en su dispositivo: «Tu check-in está listo», «Tu suite está preparada», ofertas de última hora. Nada de correo basura.",
+    "Active las notificaciones y obtenga un 10% de descuento en su próxima visita. Además: «Tu check-in está listo», «Su suite está preparada», ofertas de última hora. Nada de correo basura.",
   cMyBookings: "Mis reservas",
   cBackHome: "Volver al inicio",
   cNotFound: "Reserva no encontrada",
@@ -220,6 +222,8 @@ const es: Dict = {
   cLookupTitle: "Encuentre su reserva",
   cRefPlaceholder: "Referencia (ej. ATS-7K3M9Q)",
   cRefButton: "Buscar reserva",
+  cPassButton: "Descargar pasaporte de reserva (PDF)",
+  cPassHint: "Se abre el diálogo de impresión: elija «Guardar como PDF». El QR se valida en recepción contra la reserva real.",
 };
 
 const en: Dict = {
@@ -317,7 +321,7 @@ const en: Dict = {
   cTotal: "Total",
   cNotifTitle: "Hotel notifications",
   cNotifBody:
-    "Get alerts on your device: “Your check-in is ready”, “Your suite is prepared”, last-minute offers. No spam.",
+    "Turn on notifications and get a 10% discount on your next visit. Plus: “Your check-in is ready”, “Your suite is prepared”, last-minute offers. No spam.",
   cMyBookings: "My bookings",
   cBackHome: "Back to home",
   cNotFound: "Booking not found",
@@ -329,6 +333,8 @@ const en: Dict = {
   cLookupTitle: "Find your booking",
   cRefPlaceholder: "Reference (e.g. ATS-7K3M9Q)",
   cRefButton: "Find booking",
+  cPassButton: "Download reservation pass (PDF)",
+  cPassHint: "The print dialog opens: choose “Save as PDF”. The QR is verified at reception against the live booking.",
 };
 
 export const dict: Record<Lang, Dict> = { es, en };

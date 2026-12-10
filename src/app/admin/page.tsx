@@ -21,6 +21,19 @@ interface ResRow {
   createdAt: string;
 }
 
+interface SuiteRow {
+  id: string;
+  slug: string;
+  name: string;
+  capacity: number;
+  sizeSqm: number;
+  basePrice: number;
+  currency: string;
+  units: number;
+  active: boolean;
+  featured: boolean;
+}
+
 /**
  * Panel del hotel con sesión real:
  * login por contraseña (cookie httpOnly, 12 h) + cerrar sesión.
@@ -40,6 +53,8 @@ export default function AdminPage() {
   const [pushEmail, setPushEmail] = useState("");
   const [pushResult, setPushResult] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
+  // Inventario de suites (unidades físicas reales)
+  const [suites, setSuites] = useState<SuiteRow[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +70,11 @@ export default function AdminPage() {
       setSubscribers(data.pushSubscribers ?? 0);
       setError(null);
       setAuthed(true);
+      // Inventario (no bloquea el feed si falla)
+      fetch("/api/admin/suites", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setSuites(d.suites))
+        .catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
     }
@@ -104,6 +124,19 @@ export default function AdminPage() {
       body: JSON.stringify({ id, status }),
     });
     load();
+  }
+
+  /** Actualiza inventario de una suite (units / active / basePrice). */
+  async function updateSuite(id: string, patch: Record<string, unknown>) {
+    await fetch("/api/admin/suites", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...patch }),
+    });
+    fetch("/api/admin/suites", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setSuites(d.suites))
+      .catch(() => {});
   }
 
   async function sendPush(e: React.FormEvent) {
@@ -159,7 +192,7 @@ export default function AdminPage() {
           </button>
         </form>
         <p className="mt-4 text-[11px] text-bone-dim">
-          La sesión dura 12 horas en este navegador. Dev: contraseña «Admin123».
+          La sesión dura 12 horas en este navegador. Si perdió la contraseña, contacte al administrador.
         </p>
       </div>
     );
@@ -260,6 +293,91 @@ export default function AdminPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Inventario real de suites */}
+      <div className="mt-12 border border-line p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div>
+            <p className="overline mb-2">Inventario</p>
+            <h2 className="display text-3xl">Suites y unidades reales</h2>
+          </div>
+          <p className="text-xs uppercase tracking-widest text-bone-dim">
+            {suites.filter((s) => s.active).reduce((n, s) => n + Math.max(1, s.units), 0)} unidades activas
+          </p>
+        </div>
+        <p className="mt-2 text-sm text-bone-dim">
+          «Unidades» = cuántas habitaciones físicas existen de ese tipo. La suite aparece disponible mientras
+          las reservas activas sean menos que sus unidades.
+        </p>
+        <div className="mt-6 overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-[10px] uppercase tracking-widest text-bone-dim">
+                <th className="py-3 pr-4">Suite</th>
+                <th className="px-2 py-3">Cap.</th>
+                <th className="px-2 py-3">Precio/noche (S/)</th>
+                <th className="px-2 py-3">Unidades</th>
+                <th className="px-2 py-3">Activa</th>
+                <th className="px-2 py-3">Destacada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {suites.map((s) => (
+                <tr key={s.id} className="border-b border-line/60 last:border-b-0">
+                  <td className="py-3 pr-4">
+                    <span className="text-bone">{s.name}</span>
+                    <span className="ml-2 text-[10px] text-bone-dim">{s.sizeSqm} m²</span>
+                  </td>
+                  <td className="px-2 py-3 text-bone-dim">{s.capacity}</td>
+                  <td className="px-2 py-3">
+                    <input
+                      type="number"
+                      min={0}
+                      step={10}
+                      defaultValue={s.basePrice / 100}
+                      onBlur={(e) => {
+                        const soles = Number(e.target.value);
+                        const cents = Math.round(soles * 100);
+                        if (Number.isFinite(cents) && cents !== s.basePrice) updateSuite(s.id, { basePrice: cents });
+                      }}
+                      className="input w-28 text-right"
+                    />
+                  </td>
+                  <td className="px-2 py-3">
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      defaultValue={s.units}
+                      onBlur={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isInteger(n) && n >= 1 && n !== s.units) updateSuite(s.id, { units: n });
+                      }}
+                      className="input w-20 text-right"
+                    />
+                  </td>
+                  <td className="px-2 py-3">
+                    <input
+                      type="checkbox"
+                      checked={s.active}
+                      onChange={(e) => updateSuite(s.id, { active: e.target.checked })}
+                      className="size-4 accent-[#b39159]"
+                    />
+                  </td>
+                  <td className="px-2 py-3">
+                    <input
+                      type="checkbox"
+                      checked={s.featured}
+                      onChange={(e) => updateSuite(s.id, { featured: e.target.checked })}
+                      className="size-4 accent-[#b39159]"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Composer de notificaciones push */}

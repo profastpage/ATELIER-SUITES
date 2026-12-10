@@ -166,3 +166,31 @@ body {
 .lift:hover {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 }
+
+/* ─────────────────────────────────────────────
+   PASAPORTE DE RESERVA — impresión / Guardar como PDF
+   Al imprimir, solo se muestra la ficha #reservation-pass
+   (QR + datos de la reserva), en blanco para ahorrar tinta.
+   ───────────────────────────────────────────── */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #reservation-pass,
+  #reservation-pass * {
+    visibility: visible;
+  }
+  #reservation-pass {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    background: #ffffff;
+    padding: 32px;
+  }
+  header,
+  footer,
+  nav,
+  .sw-banner {
+    display: none !important;
+  }
+}

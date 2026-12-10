@@ -17,7 +17,7 @@ Protocolo de desarrollo para el proyecto **Atelier Suites** (plataforma de reser
 | `npm run build` | `prisma generate && next build` |
 | `npm start` | Servidor de producción (`next start`) |
 | `npx tsc --noEmit` | TypeScript sin emit |
-| `npm run db:push` | Aplicar schema a SQLite (`dev.db`) |
+| `npm run db:push` | Aplicar schema a PostgreSQL (Neon; `directUrl` = `DATABASE_URL_UNPOOLED`) |
 | `npm run db:seed` | Upsert de suites y extras (precios) |
 | `npm run vapid` | Generar claves VAPID |
 

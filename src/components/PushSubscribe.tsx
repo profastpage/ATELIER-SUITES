@@ -22,8 +22,8 @@ export default function PushSubscribe({ guestEmail, lang = "es" }: { guestEmail?
     off: en ? "Turn off" : "Desactivar",
     title: en ? "The hotel would like to send you notifications" : "El hotel desea enviarle notificaciones",
     body: en
-      ? "«Your check-in is ready», «Your suite is prepared», early offers. No spam: only your stay."
-      : "«Su check-in está listo», «Su suite está preparada», ofertas anticipadas. Nada de correo basura: solo su estadía.",
+      ? "Turn on notifications and get a 10% discount on your next visit. Plus: «Your check-in is ready», «Your suite is prepared», early offers. No spam."
+      : "Active las notificaciones y obtenga un 10% de descuento en su próxima visita. Además: «Su check-in está listo», «Su suite está preparada», ofertas anticipadas. Nada de correo basura.",
     allow: en ? "Allow" : "Permitir",
     noThanks: en ? "No, thanks" : "No, gracias",
     denied: en

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import PushSubscribe from "@/components/PushSubscribe";
+import ReservationPass from "@/components/ReservationPass";
 import { formatCents, formatDate } from "@/lib/utils";
 import { guestToHotelMessage, waLink } from "@/lib/whatsapp-templates";
 import { dict, dateLocale, type Lang } from "@/lib/i18n";
@@ -221,6 +222,8 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
           {d.cBackHome}
         </Link>
       </div>
+
+      <ReservationPass res={res} lang={lang} />
     </div>
   );
 }

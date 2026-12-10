@@ -78,7 +78,10 @@ Set-Content -Path "$RutaDestino\src\config\brand.ts" -Value ($brandVars + $brand
 # 3 ─ .env del cliente
 Write-Host "[3/5] Generando .env..." -ForegroundColor Cyan
 $envContent = @"
-DATABASE_URL="file:./dev.db"
+# ── Base de datos (Neon Postgres) ──
+# Crear BD con: neon login && neon init (o pegar aquí la DATABASE_URL de Neon).
+DATABASE_URL=""
+DATABASE_URL_UNPOOLED=""
 NEXT_PUBLIC_APP_URL="http://localhost:$Puerto"
 ADMIN_TOKEN="$slug-admin-$(Get-Random -Maximum 9999)"
 GAS_WEBAPP_URL=""
@@ -95,10 +98,16 @@ Set-Content -Path "$RutaDestino\.env" -Value $envContent -Encoding UTF8
 
 # 4 ─ Instalar dependencias + base de datos
 Write-Host "[4/5] Instalando dependencias (esto tarda unos minutos)..." -ForegroundColor Cyan
+Write-Host "   NOTA: si DATABASE_URL está vacía, configure Neon primero:" -ForegroundColor Yellow
+Write-Host "   cd $RutaDestino; neon login; neon init; npx prisma db push; npx tsx prisma/seed.ts" -ForegroundColor Yellow
 Push-Location $RutaDestino
 npm install --silent
-npx prisma db push
-npx tsx prisma/seed.ts
+if (Select-String -Path .env -Pattern '^DATABASE_URL="postgres' -Quiet) {
+  npx prisma db push
+  npx tsx prisma/seed.ts
+} else {
+  Write-Host "   Saltado: DATABASE_URL de Neon aún no configurada." -ForegroundColor Yellow
+}
 Pop-Location
 
 # 5 ─ Arrancar

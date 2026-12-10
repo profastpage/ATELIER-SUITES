@@ -161,7 +161,7 @@ export function buildConfirmationEmail(
   };
 }
 
-async function deliverEmail(
+export async function deliverEmail(
   to: string,
   subject: string,
   html: string,
@@ -208,6 +208,77 @@ export async function sendConfirmationEmail(
   lang: "es" | "en" = "es",
 ) {
   const { subject, html } = buildConfirmationEmail(reservation, lang);
+  await deliverEmail(to, subject, html, reservationId);
+}
+
+/**
+ * Email de cambio de estado (cancelación / re-confirmación) para el huésped.
+ * Lo dispara el panel admin al cambiar el estado de una reserva.
+ */
+export async function sendStatusEmail(
+  to: string,
+  res: {
+    reference: string;
+    guestName: string;
+    suiteName: string;
+    checkIn: Date;
+    checkOut: Date;
+    guests: number;
+    total: number;
+    currency: string;
+  },
+  status: "CONFIRMED" | "CANCELLED" | "COMPLETED",
+  reservationId: string,
+  lang: "es" | "en" = "es",
+) {
+  if (status !== "CANCELLED" && status !== "CONFIRMED") return; // COMPLETED no notifica
+  const en = lang === "en";
+  const fmtDate = (date: Date) =>
+    date.toLocaleDateString(en ? "en-US" : "es-PE", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+  const titles: Record<string, [string, string]> = {
+    CANCELLED: en ? ["Booking cancelled", "Your booking has been cancelled."] : ["Reserva cancelada", "Su reserva ha sido cancelada."],
+    CONFIRMED: en ? ["Booking confirmed", "Your booking has been confirmed."] : ["Reserva confirmada", "Su reserva ha sido confirmada."],
+  };
+  const [title, intro] = titles[status];
+  const closing =
+    status === "CANCELLED"
+      ? en
+        ? "The dates of your suite are now free. If you wish to rebook, visit our website or write to us on WhatsApp — it will be a pleasure to welcome you another time."
+        : "Las fechas de su suite quedan nuevamente libres. Si desea reprogramar, visite nuestra web o escríbanos por WhatsApp — será un placer atenderle en otra ocasión."
+      : en
+        ? "We look forward to welcoming you. Your concierge will message you on WhatsApp before your arrival."
+        : "Esperamos recibirle muy pronto. Su concierge le escribirá por WhatsApp antes de su llegada.";
+
+  const subject = en
+    ? `${title} · ${res.reference.toUpperCase()} · ${brand.nameShort}`
+    : `${title} · ${res.reference.toUpperCase()} · ${brand.nameShort}`;
+
+  const html = `
+  <div style="background:#0c0f14;color:#e8e3d9;font-family:Helvetica,Arial,sans-serif;max-width:640px;">
+    <div style="padding:48px 48px 24px;">
+      <p style="letter-spacing:0.35em;font-size:11px;color:#b39159;margin:0;">${brand.name.toUpperCase()}</p>
+      <h1 style="font-family:Georgia,serif;font-weight:400;font-size:32px;margin:24px 0 8px;">${en ? `Dear ${res.guestName},` : `Estimado/a ${res.guestName},`}</h1>
+      <p style="line-height:1.7;color:#a9a39a;">${intro}</p>
+    </div>
+    <div style="margin:0 48px;border-top:1px solid #262a33;border-bottom:1px solid #262a33;padding:24px 0;">
+      <p style="margin:0 0 16px;letter-spacing:0.2em;font-size:11px;color:#b39159;">${en ? "REFERENCE" : "REFERENCIA"} ${res.reference.toUpperCase()}</p>
+      <p style="margin:0;font-family:Georgia,serif;font-size:22px;">${res.suiteName}</p>
+      <p style="margin:8px 0 0;color:#a9a39a;">${fmtDate(res.checkIn)} — ${fmtDate(res.checkOut)} · ${res.guests} ${en ? (res.guests === 1 ? "guest" : "guests") : res.guests === 1 ? "huésped" : "huéspedes"}</p>
+      <p style="margin:16px 0 0;font-size:18px;">${en ? "Total" : "Total"} ${money(res.total, res.currency, en ? "en-US" : "es-PE")}</p>
+    </div>
+    <div style="padding:24px 48px 48px;">
+      <a href="${appUrl}/account?ref=${res.reference}" style="display:inline-block;background:#b39159;color:#0c0f14;padding:14px 28px;text-decoration:none;letter-spacing:0.15em;font-size:12px;">${en ? "VIEW MY BOOKING" : "VER MI RESERVA"}</a>
+      <p style="margin-top:32px;color:#a9a39a;font-size:13px;line-height:1.7;">${closing}</p>
+    </div>
+  </div>`;
+
   await deliverEmail(to, subject, html, reservationId);
 }
 

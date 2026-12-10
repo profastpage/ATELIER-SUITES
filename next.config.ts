@@ -1,11 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Demo en Vercel: incluir el snapshot SQLite sembrado en el bundle serverless
-  // (local se sigue usando prisma/dev.db vía .env, ignorado por git).
-  outputFileTracingIncludes: {
-    "/**/*": ["./prisma/demo.db"],
-  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
