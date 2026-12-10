@@ -76,21 +76,19 @@ export default function Header({ lang }: { lang: Lang }) {
           </nav>
 
           <div className="flex items-center gap-5">
-            {/* Selector de idioma */}
-            <div className="hidden items-center gap-2 text-[11px] uppercase tracking-[0.2em] md:flex">
+            {/* Selector de idioma — siempre dorado y visible, incluso sobre el hero */}
+            <div className="hidden items-center border border-gold/70 md:flex">
               {LANGS.map((l, i) => (
-                <span key={l} className="flex items-center gap-2">
-                  {i > 0 && <span className="text-line">/</span>}
-                  <button
-                    onClick={() => l !== lang && switchLang(l)}
-                    aria-label={l === "es" ? "Español" : "English"}
-                    className={`transition-colors ${
-                      l === lang ? "text-gold" : "text-bone-dim hover:text-bone"
-                    }`}
-                  >
-                    {l.toUpperCase()}
-                  </button>
-                </span>
+                <button
+                  key={l}
+                  onClick={() => l !== lang && switchLang(l)}
+                  aria-label={l === "es" ? "Español" : "English"}
+                  className={`px-2.5 py-1 text-[11px] uppercase tracking-[0.2em] transition-colors ${
+                    l === lang ? "bg-gold text-charcoal" : "text-gold hover:bg-gold/20"
+                  }`}
+                >
+                  {l.toUpperCase()}
+                </button>
               ))}
             </div>
 
@@ -144,17 +142,17 @@ export default function Header({ lang }: { lang: Lang }) {
         <Link href="/suites" onClick={() => setOpen(false)} className="btn-gold mt-14">
           {d.navBook}
         </Link>
-        <div className="mt-10 flex items-center gap-3 text-sm uppercase tracking-[0.2em]">
-          {LANGS.map((l, i) => (
-            <span key={l} className="flex items-center gap-3">
-              {i > 0 && <span className="text-line">/</span>}
-              <button
-                onClick={() => l !== lang && switchLang(l)}
-                className={l === lang ? "text-gold" : "text-bone-dim"}
-              >
-                {l.toUpperCase()}
-              </button>
-            </span>
+        <div className="mt-10 flex items-center border border-gold/70 w-max">
+          {LANGS.map((l) => (
+            <button
+              key={l}
+              onClick={() => l !== lang && switchLang(l)}
+              className={`px-4 py-2 text-sm uppercase tracking-[0.2em] transition-colors ${
+                l === lang ? "bg-gold text-charcoal" : "text-gold hover:bg-gold/20"
+              }`}
+            >
+              {l.toUpperCase()}
+            </button>
           ))}
         </div>
         <p className="overline absolute bottom-12">{brand.nameShort}</p>

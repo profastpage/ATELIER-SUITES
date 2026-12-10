@@ -34,7 +34,7 @@ export default function BookingSearch({
     if (!value) return;
     if (!checkOut || checkOut <= value) {
       const d = new Date(`${value}T12:00:00`);
-      d.setDate(d.getDate() + 2);
+      d.setDate(d.getDate() + 1);
       setCheckOut(localDay(d));
     }
   }
