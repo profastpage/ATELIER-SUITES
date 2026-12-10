@@ -195,7 +195,7 @@ const es: Dict = {
 
   cConfirmed: "Reserva confirmada",
   cWelcome: "Le esperamos,",
-  cSent: "Hemos enviado su itinerario por correo electrónico y WhatsApp. Guarde esta página: funciona incluso sin conexión.",
+  cSent: "Se envió un correo de confirmación a tu email con el itinerario. Guarde esta página: funciona incluso sin conexión.",
   cRef: "Referencia",
   cSuite: "Suite",
   cDates: "Fechas",
@@ -302,7 +302,7 @@ const en: Dict = {
 
   cConfirmed: "Booking confirmed",
   cWelcome: "We look forward to welcoming you,",
-  cSent: "We have sent your itinerary by email and WhatsApp. Save this page: it works even offline.",
+  cSent: "A confirmation email was sent to your inbox with the itinerary. Save this page: it works even offline.",
   cRef: "Reference",
   cSuite: "Suite",
   cDates: "Dates",

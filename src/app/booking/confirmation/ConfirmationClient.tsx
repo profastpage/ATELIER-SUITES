@@ -28,7 +28,6 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
   const router = useRouter();
   const search = useSearchParams();
   const ref = search.get("ref");
-  const wa = search.get("wa");
   const [res, setRes] = useState<ResData | null>(null);
   const [error, setError] = useState(false);
   const [guestEmail, setGuestEmail] = useState<string | undefined>(undefined);
@@ -52,7 +51,6 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
     }
   }, [res]);
 
-  /* Redirección automática al WhatsApp del hotel tras reservar */
   const waLink = useMemo(() => {
     if (!res) return "";
     const total = formatCents(res.total, res.currency, locale);
@@ -62,14 +60,6 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
         : `Hola, acabo de reservar ${res.suiteName} (Ref. ${res.reference.toUpperCase()}), ${res.nights} noches, total ${total}. Quisiera confirmar mi reserva.`;
     return `https://wa.me/${brand.whatsappDigits}?text=${encodeURIComponent(message)}`;
   }, [res, lang, locale]);
-
-  useEffect(() => {
-    if (!res || wa !== "1" || !waLink) return;
-    const timer = setTimeout(() => {
-      window.location.href = waLink;
-    }, 2400);
-    return () => clearTimeout(timer);
-  }, [res, wa, waLink]);
 
   if (error) {
     return (
@@ -132,23 +122,6 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
         {res.guestName.split(" ")[0]}.
       </h1>
       <p className="mt-6 max-w-md text-sm leading-loose text-bone-dim">{d.cSent}</p>
-
-      {wa === "1" && (
-        <div className="mt-8 flex flex-col gap-4 border border-gold/60 bg-gold/10 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm text-gold">{d.cWaRedirect}</p>
-            <a href={waLink} className="mt-1 inline-block text-xs text-bone-dim underline">
-              {brand.whatsapp}
-            </a>
-          </div>
-          <button
-            onClick={() => router.replace(`/booking/confirmation?ref=${ref}`)}
-            className="btn-ghost shrink-0 !px-4 !py-2 text-xs"
-          >
-            {d.cWaStay}
-          </button>
-        </div>
-      )}
 
       <div className="mt-12 border border-line">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-6 py-4">

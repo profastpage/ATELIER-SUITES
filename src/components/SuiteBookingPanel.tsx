@@ -154,7 +154,7 @@ export default function SuiteBookingPanel({
         /* almacenamiento no disponible */
       }
       // La confirmación redirige automáticamente al WhatsApp del hotel
-      router.push(`/booking/confirmation?ref=${data.reservation.reference}&wa=1`);
+      router.push(`/booking/confirmation?ref=${data.reservation.reference}`);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : lang === "en" ? "Unexpected error" : "Error inesperado",
