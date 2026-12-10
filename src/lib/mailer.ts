@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { money } from "./utils";
 import { brand } from "@/config/brand";
+import { waLink, hotelToGuestMessage } from "./whatsapp-templates";
 
 const host = process.env.SMTP_HOST;
 const user = process.env.SMTP_USER;
@@ -223,6 +224,22 @@ export async function sendHotelNotification(
   if (!to) return;
 
   const subject = `[NUEVA RESERVA] ${res.reference.toUpperCase()} · ${res.suiteName} · ${res.guestName}`;
+  // Mensaje WhatsApp listo para enviar: amable, ordenado y con emojis
+  const outreach = hotelToGuestMessage({
+    reference: res.reference,
+    suiteName: res.suiteName,
+    checkIn: res.checkIn,
+    checkOut: res.checkOut,
+    nights: Math.max(1, Math.round((res.checkOut.getTime() - res.checkIn.getTime()) / 86_400_000)),
+    guests: res.guests,
+    total: res.total,
+    currency: res.currency,
+    guestName: res.guestName,
+    extras: res.extras,
+  });
+  const outreachBtn = details.guestPhone.replace(/\D/g, "")
+    ? `<a href="${waLink(details.guestPhone, outreach)}" style="display:inline-block;color:#0c0f14;background:#b39159;text-decoration:none;padding:10px 18px;margin:16px 0;font-size:12px;letter-spacing:0.15em;">📲 ESCRIBIR AL HUÉSPED POR WHATSAPP</a>`
+    : "";
   const html = `
   <div style="background:#0c0f14;color:#e8e3d9;font-family:Helvetica,Arial,sans-serif;padding:40px;max-width:640px">
     <p style="letter-spacing:0.35em;font-size:11px;color:#b39159;margin:0">${brand.name.toUpperCase()} · RESERVAS</p>
@@ -232,15 +249,15 @@ export async function sendHotelNotification(
       <tr><td style="padding:8px 0;color:#a9a39a">Suite</td><td>${res.suiteName}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Huésped</td><td>${res.guestName}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Email</td><td>${details.guestEmail}</td></tr>
-      <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone} ${
-    (() => { const d = details.guestPhone.replace(/\D/g, ""); return d ? `<a href="https://wa.me/${d}" style="color:#b39159;text-decoration:none;border:1px solid #b39159;padding:4px 10px;margin-left:8px;">ESCRIBIR AL HUÉSPED</a>` : ""; })()
-  }</td></tr>
+      <tr><td style="padding:8px 0;color:#a9a39a">WhatsApp</td><td>${details.guestPhone}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Fechas</td><td>${res.checkIn.toLocaleDateString("es-PE", { timeZone: "UTC" })} → ${res.checkOut.toLocaleDateString("es-PE", { timeZone: "UTC" })}</td></tr>
       <tr><td style="padding:8px 0;color:#a9a39a">Huéspedes</td><td>${res.guests}</td></tr>
       ${res.extras.map((e) => `<tr><td style="padding:8px 0;color:#a9a39a">Extra</td><td>${e.name} × ${e.quantity} — ${money(e.unitPrice * e.quantity, res.currency)}</td></tr>`).join("")}
       <tr><td style="padding:8px 0;color:#a9a39a">Total</td><td>${money(res.total, res.currency)}</td></tr>
       ${details.notes ? `<tr><td style="padding:8px 0;color:#a9a39a">Notas</td><td>${details.notes}</td></tr>` : ""}
     </table>
+    ${outreachBtn}
+    <p style="color:#a9a39a;font-size:12px;margin:8px 0 0">El mensaje ya va redactado, amable y con el detalle de la reserva: solo presione enviar para concretar. 🙌</p>
   </div>`;
 
   await deliverEmail(to, subject, html, reservationId);

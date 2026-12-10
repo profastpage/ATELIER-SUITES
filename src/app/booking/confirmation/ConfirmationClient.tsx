@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import PushSubscribe from "@/components/PushSubscribe";
 import { formatCents, formatDate } from "@/lib/utils";
+import { guestToHotelMessage, waLink } from "@/lib/whatsapp-templates";
 import { dict, dateLocale, type Lang } from "@/lib/i18n";
 import { brand } from "@/config/brand";
 
@@ -72,15 +73,21 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
     }
   }, [res]);
 
-  const waLink = useMemo(() => {
+  const waLinkHref = useMemo(() => {
     if (!res) return "";
-    const total = formatCents(res.total, res.currency, locale);
-    const message =
-      lang === "en"
-        ? `Hello, I just booked ${res.suiteName} (Ref. ${res.reference.toUpperCase()}), ${res.nights} nights, total ${total}. I would like to confirm my reservation.`
-        : `Hola, acabo de reservar ${res.suiteName} (Ref. ${res.reference.toUpperCase()}), ${res.nights} noches, total ${total}. Quisiera confirmar mi reserva.`;
-    return `https://wa.me/${brand.whatsappDigits}?text=${encodeURIComponent(message)}`;
-  }, [res, lang, locale]);
+    const message = guestToHotelMessage({
+      reference: res.reference,
+      suiteName: res.suiteName,
+      checkIn: res.checkIn,
+      checkOut: res.checkOut,
+      nights: res.nights,
+      guests: res.guests,
+      total: res.total,
+      currency: res.currency,
+      lang,
+    });
+    return waLink(brand.whatsappDigits, message);
+  }, [res, lang]);
 
   if (error) {
     return (
@@ -204,7 +211,7 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
       </div>
 
       <div className="mt-12 flex flex-wrap gap-4">
-        <a href={waLink} className="btn-gold">
+        <a href={waLinkHref} className="btn-gold">
           {d.cWaButton}
         </a>
         <Link href="/account" className="btn-ghost">

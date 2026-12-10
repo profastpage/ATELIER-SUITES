@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { formatCents, formatDate } from "@/lib/utils";
+import { waLink, hotelToGuestMessage } from "@/lib/whatsapp-templates";
 
 interface ResRow {
   id: string;
@@ -197,12 +198,13 @@ export default function AdminPage() {
               <th className="p-4">Fechas</th>
               <th className="p-4">Total</th>
               <th className="p-4">Estado</th>
+              <th className="p-4">Contacto</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-xs text-bone-dim">
+                <td colSpan={7} className="p-8 text-center text-xs text-bone-dim">
                   Aún no hay reservas. Pruebe el flujo desde la web pública.
                 </td>
               </tr>
@@ -228,6 +230,31 @@ export default function AdminPage() {
                       <option key={s} value={s} className="bg-charcoal">{s}</option>
                     ))}
                   </select>
+                </td>
+                <td className="p-4">
+                  <a
+                    href={waLink(
+                      r.guestPhone,
+                      hotelToGuestMessage({
+                        reference: r.reference,
+                        suiteName: r.suite.name,
+                        checkIn: r.checkIn,
+                        checkOut: r.checkOut,
+                        nights: Math.max(1, Math.round((new Date(r.checkOut).getTime() - new Date(r.checkIn).getTime()) / 86_400_000)),
+                        guests: r.guests,
+                        total: r.total,
+                        currency: r.currency,
+                        guestName: r.guestName,
+                        extras: r.extras,
+                      }),
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block border border-gold px-3 py-2 text-[10px] uppercase tracking-widest text-gold transition-colors hover:bg-gold hover:text-charcoal"
+                    title="Abrir WhatsApp con el mensaje listo para enviar"
+                  >
+                    📲 Contactar
+                  </a>
                 </td>
               </tr>
             ))}
