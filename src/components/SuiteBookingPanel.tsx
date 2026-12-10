@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCents, nightsBetween } from "@/lib/utils";
 import { dict, dateLocale, type Lang } from "@/lib/i18n";
+import { COUNTRIES, normalizeNational, validateNational } from "@/lib/phone";
 
 interface SuiteLite {
   id: string;
@@ -21,41 +22,6 @@ interface ExtraLite {
 }
 
 type Availability = "idle" | "checking" | "free" | "busy";
-
-/** Países frecuentes: el huésped elige su prefijo con bandera (Perú por defecto). */
-const COUNTRIES: { code: string; name: string; dial: string; flag: string }[] = [
-  { code: "PE", name: "Perú", dial: "51", flag: "🇵🇪" },
-  { code: "US", name: "United States", dial: "1", flag: "🇺🇸" },
-  { code: "ES", name: "España", dial: "34", flag: "🇪🇸" },
-  { code: "MX", name: "México", dial: "52", flag: "🇲🇽" },
-  { code: "AR", name: "Argentina", dial: "54", flag: "🇦🇷" },
-  { code: "CL", name: "Chile", dial: "56", flag: "🇨🇱" },
-  { code: "CO", name: "Colombia", dial: "57", flag: "🇨🇴" },
-  { code: "BR", name: "Brasil", dial: "55", flag: "🇧🇷" },
-  { code: "EC", name: "Ecuador", dial: "593", flag: "🇪🇨" },
-  { code: "BO", name: "Bolivia", dial: "591", flag: "🇧🇴" },
-  { code: "VE", name: "Venezuela", dial: "58", flag: "🇻🇪" },
-  { code: "UY", name: "Uruguay", dial: "598", flag: "🇺🇾" },
-  { code: "PY", name: "Paraguay", dial: "595", flag: "🇵🇾" },
-  { code: "CA", name: "Canada", dial: "1", flag: "🇨🇦" },
-  { code: "GB", name: "United Kingdom", dial: "44", flag: "🇬🇧" },
-  { code: "FR", name: "France", dial: "33", flag: "🇫🇷" },
-  { code: "DE", name: "Deutschland", dial: "49", flag: "🇩🇪" },
-  { code: "IT", name: "Italia", dial: "39", flag: "🇮🇹" },
-  { code: "NL", name: "Nederland", dial: "31", flag: "🇳🇱" },
-  { code: "AU", name: "Australia", dial: "61", flag: "🇦🇺" },
-  { code: "JP", name: "日本", dial: "81", flag: "🇯🇵" },
-  { code: "CN", name: "中国", dial: "86", flag: "🇨🇳" },
-  { code: "KR", name: "대한민국", dial: "82", flag: "🇰🇷" },
-  { code: "IN", name: "India", dial: "91", flag: "🇮🇳" },
-];
-
-/** Acepta "+51 933 667 414", "933667414" o "51933667414" y devuelve solo dígitos sin el prefijo del país */
-function normalizeNational(raw: string, dial: string): string {
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith(dial)) digits = digits.slice(dial.length);
-  return digits;
-}
 
 export default function SuiteBookingPanel({
   suite,
@@ -80,6 +46,14 @@ export default function SuiteBookingPanel({
   const [guest, setGuest] = useState({ name: "", email: "", phone: "", notes: "" });
   const [dial, setDial] = useState("51"); // Perú por defecto
   const [showExtras, setShowExtras] = useState(false);
+  const phoneCheck = validateNational(normalizeNational(guest.phone, dial), dial);
+  const phoneValid = phoneCheck.ok;
+  const phoneError =
+    guest.phone && !phoneValid
+      ? lang === "en"
+        ? `Enter a complete number: ${phoneCheck.expected?.join(" or ") ?? "6–14"} digits for +${dial}`
+        : `Número incompleto: ${phoneCheck.expected?.join(" o ") ?? "6–14"} dígitos para +${dial}`
+      : null;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -165,6 +139,10 @@ export default function SuiteBookingPanel({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!phoneValid) {
+      setError(phoneError ?? (lang === "en" ? "Invalid phone number" : "Número de WhatsApp incompleto"));
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/reservations", {
@@ -442,9 +420,13 @@ export default function SuiteBookingPanel({
               />
             </div>
             <p className="text-[10px] leading-relaxed text-bone-dim">
-              {lang === "en"
-                ? "We use your WhatsApp only to welcome you and coordinate your arrival."
-                : "Usamos su WhatsApp solo para darle la bienvenida y coordinar su llegada."}
+              {phoneError ? (
+                <span className="text-red-400">{phoneError}</span>
+              ) : lang === "en" ? (
+                "We use your WhatsApp only to welcome you and coordinate your arrival."
+              ) : (
+                "Usamos su WhatsApp solo para darle la bienvenida y coordinar su llegada."
+              )}
             </p>
             <textarea
               placeholder={d.bNotes}

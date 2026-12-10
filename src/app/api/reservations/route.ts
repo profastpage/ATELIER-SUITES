@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { assertSuiteAvailable, SOLD_OUT } from "@/lib/availability";
+import { LENGTHS } from "@/lib/phone";
 import { nightsBetween } from "@/lib/utils";
 import { generateReference } from "@/lib/reference";
 import { sendConfirmationEmail, sendHotelNotification } from "@/lib/mailer";
@@ -70,6 +71,18 @@ function normalizePhone(raw: string) {
   return `+${cc}${digits}`;
 }
 
+/** Valida el teléfono contra longitudes reales por país (rechaza números incompletos) */
+function phoneIsValid(e164: string): boolean {
+  const digits = e164.slice(1).replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) return false; // límites E.164
+  // Localiza el prefijo de país más largo que coincida con nuestra tabla
+  for (let l = 4; l >= 1; l--) {
+    const dial = digits.slice(0, l);
+    if (LENGTHS[dial]) return LENGTHS[dial].includes(digits.length - l);
+  }
+  return true; // país no listado: solo límites E.164
+}
+
 /**
  * POST /api/reservations
  *
@@ -103,7 +116,17 @@ export async function POST(req: NextRequest) {
     );
   }
   if (rawBody && typeof rawBody.guestPhone === "string") {
-    rawBody.guestPhone = normalizePhone(rawBody.guestPhone);
+    const e164 = normalizePhone(rawBody.guestPhone);
+    if (!phoneIsValid(e164)) {
+      return NextResponse.json(
+        { error: tr(
+            "El número de WhatsApp parece incompleto. Revise el prefijo del país y los dígitos.",
+            "The WhatsApp number seems incomplete. Check the country code and digits.",
+          ) },
+        { status: 400 },
+      );
+    }
+    rawBody.guestPhone = e164;
   }
   const parsed = bodySchema.safeParse(rawBody);
   if (!parsed.success) {
