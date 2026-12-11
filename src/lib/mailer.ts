@@ -30,6 +30,7 @@ async function sendViaGoogleAppsScript(to: string, subject: string, html: string
       html,
     }),
     redirect: "follow", // Apps Script responde con una redirección 302
+    signal: AbortSignal.timeout(20_000), // nunca colgar más de 20s
   });
   if (!res.ok) throw new Error(`GAS relay ${res.status}`);
   const data = (await res.json()) as { ok?: boolean; error?: string };
@@ -43,6 +44,10 @@ function transport() {
     port: Number(process.env.SMTP_PORT ?? 465),
     secure: Number(process.env.SMTP_PORT ?? 465) === 465,
     auth: { user, pass },
+    // Límites duros: un SMTP lento no puede frenar la reserva
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 20_000,
   });
 }
 

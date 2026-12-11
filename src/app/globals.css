@@ -151,6 +151,15 @@ body {
   color: #5c5a54;
 }
 
+/* Móvil: inputs compactos y a 16px — evita el corte de fechas (12/12/2026)
+   y el auto-zoom del navegador al enfocar campos con fuente pequeña */
+@media (max-width: 640px) {
+  .input {
+    padding: 0.75rem;
+    font-size: 16px;
+  }
+}
+
 /* Hover sutil sobre imágenes */
 .img-hover {
   transition: opacity 0.5s ease;

@@ -58,6 +58,8 @@ export default function SuiteBookingPanel({
   const [busy, setBusy] = useState(false);
   // Franja de disponibilidad por día (próximos 14 días de ESTA suite)
   const [daySlots, setDaySlots] = useState<{ date: string; available: number; total: number }[]>([]);
+  // Selección por toques en la franja: 1er toque = entrada, 2º toque = salida
+  const [pickMode, setPickMode] = useState<"in" | "out">("in");
 
   useEffect(() => {
     fetch(`/api/availability/calendar?suiteId=${suite.id}`)
@@ -161,6 +163,21 @@ export default function SuiteBookingPanel({
       const d2 = new Date(`${value}T12:00:00`);
       d2.setDate(d2.getDate() + 1);
       setCheckOut(isoDay(d2));
+    }
+  }
+
+  /**
+   * Selección desde la franja de 14 días (disponibilidad REAL de la BD):
+   * 1er toque → fecha de entrada; 2º toque (posterior) → fecha de salida.
+   * Los días completos (0 unidades libres) permanecen deshabilitados.
+   */
+  function pickDay(date: string) {
+    if (pickMode === "out" && date > checkIn) {
+      setCheckOut(date);
+      setPickMode("in");
+    } else {
+      updateCheckIn(date); // nueva entrada (sugiere salida al día siguiente)
+      setPickMode("out");
     }
   }
 
@@ -308,7 +325,7 @@ export default function SuiteBookingPanel({
             </p>
           )}
 
-          {/* Franja de los próximos 14 días: días reservados quedan visiblemente bloqueados */}
+          {/* Franja de los próximos 14 días: días clickeables con disponibilidad real de la BD */}
           {daySlots.length > 0 && (
             <div className="border-t border-line pt-4">
               <p className="overline mb-2">{lang === "en" ? "Next 14 days" : "Próximos 14 días"}</p>
@@ -316,25 +333,49 @@ export default function SuiteBookingPanel({
                 {daySlots.map((slot) => {
                   const day = new Date(`${slot.date}T12:00:00`);
                   const full = slot.available === 0;
+                  const isEdge = slot.date === checkIn || slot.date === checkOut;
+                  const inRange = Boolean(
+                    checkIn && checkOut && slot.date >= checkIn && slot.date <= checkOut,
+                  );
                   return (
-                    <div
+                    <button
                       key={slot.date}
-                      title={full ? (lang === "en" ? "Fully booked" : "Completo") : `${slot.available} ${lang === "en" ? "free" : "libres"}`}
-                      className={`border px-1 py-2 text-center ${
-                        full ? "border-line bg-charcoal-2 opacity-50" : "border-line"
-                      } ${checkIn === slot.date || checkOut === slot.date ? "border-gold" : ""}`}
+                      type="button"
+                      disabled={full}
+                      onClick={() => pickDay(slot.date)}
+                      title={
+                        full
+                          ? lang === "en" ? "Fully booked" : "Completo"
+                          : `${slot.available} ${lang === "en" ? "free" : "libres"}`
+                      }
+                      className={`border px-1 py-2 text-center transition-colors ${
+                        full
+                          ? "cursor-not-allowed border-line bg-charcoal-2 opacity-50"
+                          : isEdge
+                            ? "border-gold bg-gold/15"
+                            : inRange
+                              ? "border-gold/60"
+                              : "border-line hover:border-gold"
+                      }`}
                     >
-                      <p className={`text-[9px] uppercase ${full ? "text-bone-dim line-through" : "text-bone-dim"}`}>
+                      <p
+                        className={`text-[9px] uppercase ${
+                          full ? "text-bone-dim line-through" : isEdge ? "text-gold" : "text-bone-dim"
+                        }`}
+                      >
                         {day.toLocaleDateString(locale, { weekday: "narrow" })}
                       </p>
                       <p className={`text-xs ${full ? "text-red-400" : "text-bone"}`}>{day.getDate()}</p>
                       <p className={`text-[9px] ${full ? "text-red-400/80" : "text-gold"}`}>
                         {full ? (lang === "en" ? "Full" : "Lleno") : slot.available}
                       </p>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
+              <p className="mt-2 text-center text-[9px] uppercase tracking-widest text-bone-dim">
+                {lang === "en" ? "Tap a day to choose check-in, then check-out" : "Toque un día para elegir entrada y luego salida"}
+              </p>
             </div>
           )}
 

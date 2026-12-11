@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { assertSuiteAvailable, SOLD_OUT } from "@/lib/availability";
@@ -220,9 +220,10 @@ export async function POST(req: NextRequest) {
 
   // ── Transacción: re-chequeo de ocupación + creación atómica ──
   let reservation;
-  // Modo adelanto: si el hotel configuró datos de pago (brand.payment),
-  // la reserva nace PENDING y se confirma cuando el hotel valida el pago.
-  const depositMode = Boolean(brand.payment?.yape || brand.payment?.account);
+  // Confirmación instantánea (decisión 11/12/2026): toda reserva pública nace
+  // CONFIRMADA y el huésped recibe su correo al instante, además de la copia al hotel.
+  // El flujo de adelanto (brand.payment) queda desactivado para el sitio público.
+  const depositMode = false;
   try {
     reservation = await prisma.$transaction(async (tx) => {
       await assertSuiteAvailable(tx, suite.id, checkIn, checkOut); // lanza SOLD_OUT si hay solape
@@ -289,55 +290,46 @@ export async function POST(req: NextRequest) {
     extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
   };
 
-  const notifications = depositMode
-    ? // Modo adelanto: solo aviso al hotel (valida el pago y confirma desde el panel;
-      // el PATCH de estado disparará correo/push de confirmación al huésped)
-      await Promise.allSettled([
-        sendHotelNotification(
-          emailPayload,
-          {
-            guestEmail: reservation.guestEmail,
-            guestPhone: reservation.guestPhone,
-            notes: reservation.notes,
-          },
-          reservation.id,
-        ),
-      ])
-    : await Promise.allSettled([
-    sendConfirmationEmail(reservation.guestEmail, emailPayload, reservation.id, lang),
-    sendHotelNotification(
-      emailPayload,
-      {
-        guestEmail: reservation.guestEmail,
-        guestPhone: reservation.guestPhone,
-        notes: reservation.notes,
-      },
-      reservation.id,
-    ),
-    sendWhatsAppMessage(
-      reservation.guestPhone,
-      {
-        reference: reservation.reference,
-        suiteName: suite.name,
-        checkIn,
-        checkOut,
-        guests: reservation.guests,
-        total: reservation.total,
-      },
-      reservation.id,
-      lang,
-    ),
-    sendPushToAll(
-      {
-        title: lang === "en" ? "Booking confirmed · Atelier Suites" : "Reserva confirmada · Atelier Suites",
-        body: `${suite.name}, ${checkIn.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", { day: "numeric", month: "long", timeZone: "UTC" })}. Ref. ${reservation.reference.toUpperCase()}.`,
-        url: `/booking/confirmation?ref=${reservation.reference}`,
-        tag: `reservation-${reservation.reference}`,
-      },
-      reservation.guestEmail,
-      reservation.id,
-    ),
-  ]);
+  // ── Confirmaciones automatizadas (email huésped + copia hotel + WhatsApp + push) ──
+  // Se disparan DESPUÉS de responder al cliente (after): el botón "Confirmar"
+  // nunca se congela esperando al relay de correo o a WhatsApp Cloud API.
+  after(async () => {
+    await Promise.allSettled([
+      sendConfirmationEmail(reservation.guestEmail, emailPayload, reservation.id, lang),
+      sendHotelNotification(
+        emailPayload,
+        {
+          guestEmail: reservation.guestEmail,
+          guestPhone: reservation.guestPhone,
+          notes: reservation.notes,
+        },
+        reservation.id,
+      ),
+      sendWhatsAppMessage(
+        reservation.guestPhone,
+        {
+          reference: reservation.reference,
+          suiteName: suite.name,
+          checkIn,
+          checkOut,
+          guests: reservation.guests,
+          total: reservation.total,
+        },
+        reservation.id,
+        lang,
+      ),
+      sendPushToAll(
+        {
+          title: lang === "en" ? "Booking confirmed · Atelier Suites" : "Reserva confirmada · Atelier Suites",
+          body: `${suite.name}, ${checkIn.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", { day: "numeric", month: "long", timeZone: "UTC" })}. Ref. ${reservation.reference.toUpperCase()}.`,
+          url: `/booking/confirmation?ref=${reservation.reference}`,
+          tag: `reservation-${reservation.reference}`,
+        },
+        reservation.guestEmail,
+        reservation.id,
+      ),
+    ]);
+  });
 
   return NextResponse.json(
     {
@@ -356,14 +348,6 @@ export async function POST(req: NextRequest) {
         promoCode: appliedPromo?.code ?? null,
         total: reservation.total,
         currency: reservation.currency,
-      },
-      notifications: {
-        email: notifications[0]?.status === "fulfilled",
-        hotelEmail: notifications[1]?.status === "fulfilled",
-        whatsapp: notifications[2]?.status === "fulfilled",
-        push:
-          notifications[3]?.status === "fulfilled" &&
-          (notifications[3].value as { sent?: number } | undefined)?.sent! > 0,
       },
       // Instrucciones de pago cuando la reserva nace pendiente de adelanto
       payment: depositMode

@@ -35,9 +35,11 @@ export default async function SuiteDetailPage({
 
   return (
     <div>
-      {/* Imagen a sangre */}
-      <section className="relative h-[70vh] w-full">
+      {/* Imagen a sangre: se desliza bajo el header transparente (igual que la home) */}
+      <section className="relative -mt-[92px] h-[70vh] w-full">
         <Image src={(suite.images as string[])[0]} alt={s.name} fill priority className="object-cover" sizes="100vw" />
+        {/* Velo superior para que el header transparente siempre se lea */}
+        <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-charcoal/80 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-charcoal to-transparent" />
         <div className="absolute bottom-0 left-0 px-6 pb-10 md:px-12 lg:px-24">
           <p className="overline mb-3">{d.suiteOverline}</p>
@@ -73,7 +75,7 @@ export default async function SuiteDetailPage({
 
         {/* Panel de reserva (sticky) */}
         <aside className="lg:col-span-5">
-          <div className="sticky top-8 border border-line bg-charcoal-2 p-8">
+          <div className="sticky top-8 border border-line bg-charcoal-2 p-5 sm:p-8">
             <SuiteBookingPanel
               suite={{
                 id: suite.id,
