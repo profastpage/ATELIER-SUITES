@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { isAdminRequest } from "@/lib/admin-auth";
 import { sendStatusEmail } from "@/lib/mailer";
 import { sendPushToAll } from "@/lib/push";
+import { assertSuiteAvailable, SOLD_OUT } from "@/lib/availability";
+import { generateReference } from "@/lib/reference";
 
 /**
  * GET /api/admin/reservations — feed de reservas en tiempo real para el panel.
@@ -40,12 +42,90 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ reservations, occupancyNext30, pushSubscribers: subscribers });
 }
 
-/** PATCH /api/admin/reservations — cambia el estado de una reserva */
+/** POST /api/admin/reservations — registra un walk-in (huésped sin reserva previa) */
+export async function POST(req: NextRequest) {
+  const refuse = denied(req);
+  if (refuse) return refuse;
+  const { suiteId, guestName, guestPhone, guests = 1, nights = 1, total } = await req.json().catch(() => ({}));
+  if (!suiteId || !guestName || guestName.trim().length < 2) {
+    return NextResponse.json({ error: "suiteId y guestName son obligatorios" }, { status: 400 });
+  }
+  const suite = await prisma.suite.findUnique({ where: { id: suiteId } });
+  if (!suite || !suite.active) return NextResponse.json({ error: "Suite no encontrada" }, { status: 404 });
+
+  const n = Math.max(1, Number(nights) || 1);
+  const g = Math.max(1, Number(guests) || 1);
+  // Hoy (UTC midnight) → checkOut según noches
+  const now = new Date();
+  const checkIn = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const checkOut = new Date(checkIn.getTime() + n * 86_400_000);
+  const roomTotal = suite.basePrice * n;
+  const finalTotal = Number.isInteger(Number(total)) && Number(total) > 0 ? Number(total) : roomTotal;
+
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      await assertSuiteAvailable(tx, suite.id, checkIn, checkOut);
+      return tx.reservation.create({
+        data: {
+          reference: generateReference(),
+          suiteId: suite.id,
+          guestName: guestName.trim(),
+          guestEmail: `walkin-${Date.now()}@registro.interno`,
+          guestPhone: guestPhone || "",
+          checkIn,
+          checkOut,
+          guests: g,
+          nights: n,
+          roomTotal,
+          extrasTotal: 0,
+          total: finalTotal,
+          currency: suite.currency,
+          status: "CONFIRMED",
+        },
+      });
+    });
+    return NextResponse.json({ ok: true, reservation: { id: created.id, reference: created.reference } }, { status: 201 });
+  } catch (err) {
+    if (err instanceof SOLD_OUT) {
+      return NextResponse.json({ error: "Esa suite ya está ocupada hoy" }, { status: 409 });
+    }
+    throw err;
+  }
+}
+
+/** PATCH /api/admin/reservations — cambia estado o registra check-in / check-out */
 export async function PATCH(req: NextRequest) {
   const refuse = denied(req);
   if (refuse) return refuse;
-  const { id, status } = await req.json().catch(() => ({}));
-  if (!id || !["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"].includes(status)) {
+  const { id, status, action } = await req.json().catch(() => ({}));
+  if (!id) return NextResponse.json({ error: "id es obligatorio" }, { status: 400 });
+
+  // ── Check-in / check-out de recepción ──
+  if (action === "checkin" || action === "checkout") {
+    const existing = await prisma.reservation.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
+    const updated = await prisma.reservation.update({
+      where: { id },
+      data: action === "checkin" ? { checkedInAt: new Date() } : { checkedOutAt: new Date() },
+    });
+    // Al hacer check-out, la habitación pasa a "sucia" para housekeeping
+    if (action === "checkout") {
+      const suite = await prisma.suite.findUnique({ where: { id: existing.suiteId }, select: { units: true } });
+      for (let unit = 1; unit <= Math.max(1, suite?.units ?? 1); unit++) {
+        await prisma.roomStatus.upsert({
+          where: { suiteId_unit: { suiteId: existing.suiteId, unit } },
+          create: { suiteId: existing.suiteId, unit, status: "DIRTY" },
+          update: { status: "DIRTY" },
+        });
+      }
+    }
+    return NextResponse.json({
+      ok: true,
+      reservation: { id: updated.id, checkedInAt: updated.checkedInAt, checkedOutAt: updated.checkedOutAt },
+    });
+  }
+
+  if (!status || !["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"].includes(status)) {
     return NextResponse.json({ error: "id y status válidos son obligatorios" }, { status: 400 });
   }
   const existing = await prisma.reservation.findUnique({ where: { id } });

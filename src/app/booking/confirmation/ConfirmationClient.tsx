@@ -38,6 +38,10 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
   const [guestEmail, setGuestEmail] = useState<string | undefined>(undefined);
   const [lookup, setLookup] = useState("");
   const [copied, setCopied] = useState(false);
+  // Pago del adelanto (reservas PENDING)
+  const [payRef, setPayRef] = useState("");
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
 
   function copyReference() {
     if (!res) return;
@@ -92,6 +96,28 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
     });
     return waLink(brand.whatsappDigits, message);
   }, [res, lang]);
+
+  /** Registra el N° de operación del adelanto (reservas PENDING) */
+  async function submitPaymentRef(e: React.FormEvent) {
+    e.preventDefault();
+    setPayBusy(true);
+    setPayMsg(null);
+    try {
+      const res2 = await fetch("/api/reservations/payment", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ref: res!.reference, paymentRef: payRef.trim() }),
+      });
+      const data = await res2.json().catch(() => ({}));
+      if (!res2.ok) throw new Error(data.error ?? "Error");
+      setPayMsg(data.message ?? "Pago registrado");
+      setPayRef("");
+    } catch (err) {
+      setPayMsg(err instanceof Error ? err.message : "Error");
+    } finally {
+      setPayBusy(false);
+    }
+  }
 
   if (error) {
     return (
@@ -226,6 +252,51 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
           )}
         </div>
       </div>
+
+      {/* Adelanto pendiente: instrucciones + registro del N° de operación */}
+      {res.status === "PENDING" && (
+        <div className="mt-8 border border-gold p-8">
+          <p className="overline mb-3">{lang === "en" ? "PENDING PAYMENT" : "PAGO PENDIENTE"}</p>
+          <h2 className="display text-2xl">
+            {lang === "en"
+              ? `Reserve your stay with a S/ ${(brand.payment.deposit / 100).toFixed(0)} deposit`
+              : `Asegure su estancia con un adelanto de S/ ${(brand.payment.deposit / 100).toFixed(0)}`}
+          </h2>
+          <p className="mt-3 text-sm text-bone-dim">
+            {lang === "en"
+              ? "Transfer the deposit and register the operation number below. The hotel will confirm your booking."
+              : "Transfiera el adelanto y registre el número de operación abajo. El hotel confirmará su reserva."}
+          </p>
+          <div className="mt-4 space-y-1 text-sm">
+            {brand.payment.yape && (
+              <p>· Yape / Plin: <span className="tracking-wider text-gold">{brand.payment.yape}</span></p>
+            )}
+            {brand.payment.account && (
+              <p>· {lang === "en" ? "Bank account" : "Cuenta bancaria"}: <span className="text-gold">{brand.payment.account}</span></p>
+            )}
+            {brand.payment.holder && (
+              <p>· {lang === "en" ? "Holder" : "Titular"}: {brand.payment.holder}</p>
+            )}
+            <p className="text-bone-dim">
+              · {lang === "en" ? "Reference" : "Referencia"}: {res.reference.toUpperCase()}
+            </p>
+          </div>
+          <form onSubmit={submitPaymentRef} className="mt-5 flex flex-wrap gap-3">
+            <input
+              required
+              minLength={4}
+              value={payRef}
+              onChange={(e) => setPayRef(e.target.value)}
+              placeholder={lang === "en" ? "Operation number" : "N° de operación"}
+              className="input flex-1"
+            />
+            <button type="submit" disabled={payBusy} className="btn-gold">
+              {payBusy ? "…" : lang === "en" ? "I already paid" : "Ya pagué"}
+            </button>
+          </form>
+          {payMsg && <p className="mt-2 text-xs text-gold">{payMsg}</p>}
+        </div>
+      )}
 
       <div className="mt-12 border border-line p-8">
         <p className="overline mb-3">{d.cNotifTitle}</p>

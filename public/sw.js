@@ -6,7 +6,7 @@
      pushsubscriptionchange (resuscripción automática)
    ═══════════════════════════════════════════════════════════ */
 
-const VERSION = "v1.3.0";
+const VERSION = "v1.4.0"; // v1.4.0: notificaciones push persistentes (requireInteraction)
 const STATIC_CACHE = `atelier-static-${VERSION}`;
 const RUNTIME_CACHE = `atelier-runtime-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -102,7 +102,7 @@ self.addEventListener("push", (event) => {
     body: "",
     url: "/",
     tag: undefined,
-    requireInteraction: false,
+    requireInteraction: true, // persistente por defecto: no se auto-oculta a los ~30 s
   };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
@@ -118,7 +118,7 @@ self.addEventListener("push", (event) => {
       tag: data.tag,
       data: { url: data.url || "/" },
       vibrate: [80, 40, 80],
-      requireInteraction: data.requireInteraction === true,
+      requireInteraction: data.requireInteraction !== false, // persistente salvo que el payload pida lo contrario
       actions: [{ action: "open", title: "Ver" }],
     }),
   );

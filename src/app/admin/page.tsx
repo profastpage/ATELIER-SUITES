@@ -8,6 +8,9 @@ interface ResRow {
   id: string;
   reference: string;
   status: string;
+  paymentRef: string | null;
+  checkedInAt: string | null;
+  checkedOutAt: string | null;
   suite: { name: string };
   guestName: string;
   guestEmail: string;
@@ -31,6 +34,24 @@ interface PromoRow {
   maxUses: number;
   usedCount: number;
   expiresAt: string | null;
+}
+
+interface RoomRow {
+  suiteId: string;
+  unit: number;
+  name: string;
+  status: string;
+  updatedAt: string | null;
+}
+
+interface DailyReport {
+  arrivals: number;
+  departures: number;
+  inHouse: number;
+  revenueToday: number;
+  roomsToClean: number;
+  commissionsThisMonth: number;
+  reservationsThisMonth: number;
 }
 
 interface SuiteRow {
@@ -71,6 +92,11 @@ export default function AdminPage() {
   const [promos, setPromos] = useState<PromoRow[]>([]);
   const [promoForm, setPromoForm] = useState({ percent: 10, maxUses: 1, email: "", note: "", expires: "" });
   const [promoMsg, setPromoMsg] = useState<string | null>(null);
+  // Recepción: reporte del día, estados de habitación y walk-ins
+  const [report, setReport] = useState<DailyReport | null>(null);
+  const [rooms, setRooms] = useState<RoomRow[]>([]);
+  const [walkIn, setWalkIn] = useState({ suiteId: "", guestName: "", guestPhone: "", guests: 1, nights: 1, total: "" });
+  const [walkInMsg, setWalkInMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -95,6 +121,15 @@ export default function AdminPage() {
       fetch("/api/admin/promos", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && setPromos(d.promos))
+        .catch(() => {});
+      // Recepción: reporte del día + estados de habitación
+      fetch("/api/admin/daily-report", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setReport(d))
+        .catch(() => {});
+      fetch("/api/admin/rooms", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setRooms(d.rooms))
         .catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
@@ -197,6 +232,52 @@ export default function AdminPage() {
     setPromos((prev) => prev.map((p) => (p.id === id ? { ...p, active } : p)));
   }
 
+  /** Registra walk-in (huésped sin reserva previa) */
+  async function createWalkIn(e: React.FormEvent) {
+    e.preventDefault();
+    setWalkInMsg(null);
+    const res = await fetch("/api/admin/reservations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        suiteId: walkIn.suiteId,
+        guestName: walkIn.guestName,
+        guestPhone: walkIn.guestPhone || undefined,
+        guests: walkIn.guests,
+        nights: walkIn.nights,
+        total: walkIn.total ? Number(walkIn.total) * 100 : undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setWalkInMsg(`Error: ${data.error ?? res.status}`);
+      return;
+    }
+    setWalkInMsg(`Walk-in registrado: ${data.reservation.reference}`);
+    setWalkIn({ suiteId: "", guestName: "", guestPhone: "", guests: 1, nights: 1, total: "" });
+    load();
+  }
+
+  /** Check-in / check-out de recepción */
+  async function checkInOut(id: string, action: "checkin" | "checkout") {
+    await fetch("/api/admin/reservations", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action }),
+    });
+    load();
+  }
+
+  /** Cambia el estado de housekeeping de una habitación */
+  async function setRoomStatus(suiteId: string, unit: number, status: string) {
+    await fetch("/api/admin/rooms", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ suiteId, unit, status }),
+    });
+    setRooms((prev) => prev.map((r) => (r.suiteId === suiteId && r.unit === unit ? { ...r, status } : r)));
+  }
+
   async function sendPush(e: React.FormEvent) {
     e.preventDefault();
     setPushBusy(true);
@@ -279,6 +360,29 @@ export default function AdminPage() {
 
       {error && <p className="mb-6 border border-gold p-4 text-sm text-gold">{error}</p>}
 
+      {/* Reporte del día */}
+      {report && (
+        <div className="mb-10 grid grid-cols-2 gap-4 md:grid-cols-6">
+          {[
+            { l: "Llegadas hoy", v: report.arrivals, c: "text-gold" },
+            { l: "Salidas hoy", v: report.departures, c: "text-bone" },
+            { l: "En casa", v: report.inHouse, c: "text-bone" },
+            { l: "Ingreso hoy", v: `S/ ${(report.revenueToday / 100).toLocaleString("es-PE")}`, c: "text-gold" },
+            { l: "Por limpiar", v: report.roomsToClean, c: report.roomsToClean > 0 ? "text-red-400" : "text-bone" },
+            {
+              l: "Comisiones mes",
+              v: `S/ ${(report.commissionsThisMonth / 100).toLocaleString("es-PE")}`,
+              c: "text-bone-dim",
+            },
+          ].map((k) => (
+            <div key={k.l} className="border border-line p-4">
+              <p className="overline mb-2 text-[9px]">{k.l}</p>
+              <p className={`display text-2xl ${k.c}`}>{k.v}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="overflow-x-auto border border-line">
         <table className="w-full text-left text-sm">
           <thead>
@@ -321,6 +425,36 @@ export default function AdminPage() {
                       <option key={s} value={s} className="bg-charcoal">{s}</option>
                     ))}
                   </select>
+                  {r.status === "PENDING" && (
+                    <p className="mt-1 text-[9px] uppercase tracking-widest text-red-400">
+                      {r.paymentRef ? `Voucher: ${r.paymentRef}` : "Sin voucher de pago"}
+                    </p>
+                  )}
+                  <div className="mt-1 flex gap-1">
+                    {r.status !== "CANCELLED" && !r.checkedInAt && (
+                      <button
+                        onClick={() => checkInOut(r.id, "checkin")}
+                        className="border border-line px-2 py-0.5 text-[9px] uppercase tracking-widest text-bone-dim transition-colors hover:border-gold hover:text-gold"
+                        title="Registrar llegada del huésped"
+                      >
+                        Entrada
+                      </button>
+                    )}
+                    {r.checkedInAt && !r.checkedOutAt && (
+                      <button
+                        onClick={() => checkInOut(r.id, "checkout")}
+                        className="border border-gold px-2 py-0.5 text-[9px] uppercase tracking-widest text-gold transition-colors hover:bg-gold hover:text-charcoal"
+                        title="Registrar salida (marca la habitación para limpieza)"
+                      >
+                        Salida
+                      </button>
+                    )}
+                    {r.checkedInAt && (
+                      <span className="text-[9px] uppercase tracking-widest text-bone-dim">
+                        {r.checkedOutAt ? "✔ Finalizada" : "● En casa"}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="p-4">
                   <a
@@ -351,6 +485,96 @@ export default function AdminPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Recepción: housekeeping y walk-ins */}
+      <div className="mt-12 border border-line p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div>
+            <p className="overline mb-2">Recepción</p>
+            <h2 className="display text-3xl">Habitaciones y llegadas sin reserva</h2>
+          </div>
+          <p className="text-xs uppercase tracking-widest text-bone-dim">
+            {rooms.filter((r) => r.status === "DIRTY").length} por limpiar
+          </p>
+        </div>
+
+        {/* Estados de habitación */}
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {rooms.map((r) => (
+            <div key={`${r.suiteId}-${r.unit}`} className="border border-line p-4">
+              <p className="mb-2 text-sm text-bone">{r.name}</p>
+              <select
+                value={r.status}
+                onChange={(e) => setRoomStatus(r.suiteId, r.unit, e.target.value)}
+                className="input w-full !py-1 text-xs"
+              >
+                <option value="CLEAN" className="bg-charcoal">Limpia</option>
+                <option value="DIRTY" className="bg-charcoal">Por limpiar</option>
+                <option value="OCCUPIED" className="bg-charcoal">Ocupada</option>
+                <option value="BLOCKED" className="bg-charcoal">Bloqueada</option>
+              </select>
+            </div>
+          ))}
+        </div>
+
+        {/* Walk-in */}
+        <form onSubmit={createWalkIn} className="mt-8 grid items-end gap-3 border-t border-line pt-6 md:grid-cols-6">
+          <div className="md:col-span-6">
+            <p className="overline">Walk-in · Huésped sin reserva previa</p>
+          </div>
+          <select
+            required
+            value={walkIn.suiteId}
+            onChange={(e) => setWalkIn({ ...walkIn, suiteId: e.target.value })}
+            className="input"
+          >
+            <option value="" className="bg-charcoal">Suite…</option>
+            {suites.filter((s) => s.active).map((s) => (
+              <option key={s.id} value={s.id} className="bg-charcoal">
+                {s.name} (S/ {(s.basePrice / 100).toLocaleString("es-PE")})
+              </option>
+            ))}
+          </select>
+          <input
+            required
+            placeholder="Nombre del huésped"
+            value={walkIn.guestName}
+            onChange={(e) => setWalkIn({ ...walkIn, guestName: e.target.value })}
+            className="input"
+          />
+          <input
+            placeholder="Teléfono (opcional)"
+            value={walkIn.guestPhone}
+            onChange={(e) => setWalkIn({ ...walkIn, guestPhone: e.target.value })}
+            className="input"
+          />
+          <label className="text-[10px] uppercase tracking-widest text-bone-dim">
+            Huéspedes
+            <input
+              type="number" min={1} required value={walkIn.guests}
+              onChange={(e) => setWalkIn({ ...walkIn, guests: Number(e.target.value) })}
+              className="input mt-1" />
+          </label>
+          <label className="text-[10px] uppercase tracking-widest text-bone-dim">
+            Noches
+            <input
+              type="number" min={1} required value={walkIn.nights}
+              onChange={(e) => setWalkIn({ ...walkIn, nights: Number(e.target.value) })}
+              className="input mt-1" />
+          </label>
+          <input
+            type="number"
+            placeholder="Cobrado S/ (opcional)"
+            value={walkIn.total}
+            onChange={(e) => setWalkIn({ ...walkIn, total: e.target.value })}
+            className="input"
+          />
+          <button type="submit" className="btn-gold md:col-span-2">
+            Registrar walk-in
+          </button>
+          {walkInMsg && <p className="text-xs text-gold md:col-span-6">{walkInMsg}</p>}
+        </form>
       </div>
 
       {/* Inventario real de suites */}

@@ -33,6 +33,7 @@ model Suite {
 
   reservations Reservation[]
   blocks       InventoryBlock[]
+  roomStatus   RoomStatus[]
 }
 
 // Bloqueo de inventario (mantenimiento / grupos privados)
@@ -70,7 +71,9 @@ model Reservation {
   promoCode   String?  // código aplicado (ej. BIENVENIDA10)
   currency    String   @default("PEN")
   status      String   @default("PENDING") // PENDING | CONFIRMED | CANCELLED | COMPLETED
-  paymentRef  String?
+  paymentRef  String? // N° de operación del adelanto (Yape/transferencia)
+  checkedInAt DateTime? // registro de recepción: llegada del huésped
+  checkedOutAt DateTime? // registro de recepción: salida del huésped
   notes       String?
 
   extras      ReservationExtra[]
@@ -97,6 +100,20 @@ model PromoCode {
   createdAt DateTime  @default(now())
 
   @@index([active])
+}
+
+// ─────────────────────────────────────────────
+// Estado de habitaciones (recepción / housekeeping)
+// ─────────────────────────────────────────────
+model RoomStatus {
+  id        String   @id @default(cuid())
+  suiteId   String
+  suite     Suite    @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  unit      Int      @default(1) // unidad dentro del tipo de suite
+  status    String   @default("CLEAN") // CLEAN | DIRTY | OCCUPIED | BLOCKED
+  updatedAt DateTime @updatedAt
+
+  @@unique([suiteId, unit])
 }
 
 enum ReservationStatus {

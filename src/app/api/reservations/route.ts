@@ -8,6 +8,7 @@ import { generateReference } from "@/lib/reference";
 import { sendConfirmationEmail, sendHotelNotification } from "@/lib/mailer";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { sendPushToAll } from "@/lib/push";
+import { brand } from "@/config/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -219,6 +220,9 @@ export async function POST(req: NextRequest) {
 
   // ── Transacción: re-chequeo de ocupación + creación atómica ──
   let reservation;
+  // Modo adelanto: si el hotel configuró datos de pago (brand.payment),
+  // la reserva nace PENDING y se confirma cuando el hotel valida el pago.
+  const depositMode = Boolean(brand.payment?.yape || brand.payment?.account);
   try {
     reservation = await prisma.$transaction(async (tx) => {
       await assertSuiteAvailable(tx, suite.id, checkIn, checkOut); // lanza SOLD_OUT si hay solape
@@ -240,8 +244,7 @@ export async function POST(req: NextRequest) {
           promoCode: appliedPromo?.code ?? null,
           currency: suite.currency,
           notes: data.notes,
-          // En producción con Stripe: crear en PENDING y confirmar en el webhook
-          status: "CONFIRMED",
+          status: depositMode ? "PENDING" : "CONFIRMED",
           extras: { create: extrasData },
         },
         include: { extras: true, suite: true },
@@ -286,7 +289,21 @@ export async function POST(req: NextRequest) {
     extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
   };
 
-  const notifications = await Promise.allSettled([
+  const notifications = depositMode
+    ? // Modo adelanto: solo aviso al hotel (valida el pago y confirma desde el panel;
+      // el PATCH de estado disparará correo/push de confirmación al huésped)
+      await Promise.allSettled([
+        sendHotelNotification(
+          emailPayload,
+          {
+            guestEmail: reservation.guestEmail,
+            guestPhone: reservation.guestPhone,
+            notes: reservation.notes,
+          },
+          reservation.id,
+        ),
+      ])
+    : await Promise.allSettled([
     sendConfirmationEmail(reservation.guestEmail, emailPayload, reservation.id, lang),
     sendHotelNotification(
       emailPayload,
@@ -341,13 +358,23 @@ export async function POST(req: NextRequest) {
         currency: reservation.currency,
       },
       notifications: {
-        email: notifications[0].status === "fulfilled",
-        hotelEmail: notifications[1].status === "fulfilled",
-        whatsapp: notifications[2].status === "fulfilled",
+        email: notifications[0]?.status === "fulfilled",
+        hotelEmail: notifications[1]?.status === "fulfilled",
+        whatsapp: notifications[2]?.status === "fulfilled",
         push:
-          notifications[3].status === "fulfilled" &&
-          (notifications[3].value as { sent?: number })?.sent! > 0,
+          notifications[3]?.status === "fulfilled" &&
+          (notifications[3].value as { sent?: number } | undefined)?.sent! > 0,
       },
+      // Instrucciones de pago cuando la reserva nace pendiente de adelanto
+      payment: depositMode
+        ? {
+            required: true,
+            deposit: brand.payment.deposit,
+            yape: brand.payment.yape ?? null,
+            account: brand.payment.account ?? null,
+            holder: brand.payment.holder ?? null,
+          }
+        : null,
     },
     { status: 201 },
   );

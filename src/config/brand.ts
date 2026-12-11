@@ -43,6 +43,21 @@ export const brand = {
 
   /** Localidad para emails y calendario */
   location: "Atelier Suites, Lima",
+
+  /**
+   * DATOS DE PAGO PARA RESERVAS (adelanto garantizado).
+   * Si `yape` o `account` tienen contenido, las reservas del sitio público
+   * se crean como PENDING y el huésped ve estas instrucciones para pagar
+   * el adelanto y registrar su N° de operación. El hotel valida y confirma
+   * desde el panel (estado PENDING → CONFIRMED).
+   * Déjelos vacíos para confirmar reservas al instante (sin adelanto).
+   */
+  payment: {
+    yape: "+51 933 667 414",
+    account: "Cuenta BCP en soles: 191-0000000-00",
+    holder: "Atelier Suites",
+    deposit: 2000, // adelanto en céntimos: S/ 20
+  },
 };
 
 /** Texto del hero compuesto con el nº de suites (lo usa la home) */
