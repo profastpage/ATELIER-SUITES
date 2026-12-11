@@ -65,7 +65,9 @@ model Reservation {
   nights      Int
   roomTotal   Int // centavos
   extrasTotal Int // centavos
-  total       Int // centavos
+  total       Int // centavos (bruto: suite + extras)
+  discount    Int      @default(0) // centavos descontados por código promocional
+  promoCode   String?  // código aplicado (ej. BIENVENIDA10)
   currency    String   @default("PEN")
   status      String   @default("PENDING") // PENDING | CONFIRMED | CANCELLED | COMPLETED
   paymentRef  String?
@@ -77,6 +79,24 @@ model Reservation {
 
   @@index([guestEmail])
   @@index([checkIn, checkOut])
+}
+
+// ─────────────────────────────────────────────
+// Códigos de descuento (creados desde el panel admin)
+// ─────────────────────────────────────────────
+model PromoCode {
+  id        String    @id @default(cuid())
+  code      String    @unique // ej. BIENVENIDA10
+  percent   Int // 10 = 10% (se aplica al alojamiento, no a extras)
+  active    Boolean   @default(true)
+  note      String? // motivo / campaña (solo interno)
+  email     String? // cliente notificado (opcional)
+  maxUses   Int       @default(1)
+  usedCount Int       @default(0)
+  expiresAt DateTime? // opcional: caducidad
+  createdAt DateTime  @default(now())
+
+  @@index([active])
 }
 
 enum ReservationStatus {

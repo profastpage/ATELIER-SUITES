@@ -24,6 +24,9 @@ interface PassData {
   guests: number;
   nights: number;
   total: number;
+  discount?: number;
+  finalTotal?: number;
+  promoCode?: string | null;
   currency: string;
   extras: { name: string; quantity: number; unitPrice: number }[];
 }
@@ -108,7 +111,15 @@ export default function ReservationPass({ res, lang = "es" }: { res: PassData; l
               )}
               <p style={{ margin: 0 }}>
                 <span style={{ color: "#666" }}>{d.cTotal}:</span>{" "}
-                <strong>{formatCents(res.total, res.currency, locale)}</strong>
+                {typeof res.discount === "number" && res.discount > 0 ? (
+                  <>
+                    <span style={{ color: "#8fd694" }}>− {formatCents(res.discount, res.currency, locale)}</span>{" "}
+                    <span style={{ textDecoration: "line-through", color: "#999" }}>{formatCents(res.total, res.currency, locale)}</span>{" "}
+                    <strong>{formatCents(res.finalTotal ?? res.total, res.currency, locale)}</strong>
+                  </>
+                ) : (
+                  <strong>{formatCents(res.total, res.currency, locale)}</strong>
+                )}
               </p>
               <p style={{ margin: "10px 0 0", fontSize: 11, color: "#666" }}>
                 {brand.address} · {brand.phone}

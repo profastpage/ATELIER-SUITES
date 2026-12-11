@@ -20,6 +20,9 @@ interface ResData {
   guests: number;
   nights: number;
   total: number;
+  discount: number;
+  finalTotal: number;
+  promoCode: string | null;
   currency: string;
   extras: { name: string; quantity: number; unitPrice: number }[];
 }
@@ -200,8 +203,27 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
           )}
           <div className="flex justify-between border-t border-line pt-4 md:col-span-2">
             <span className="overline">{d.cTotal}</span>
-            <span className="text-lg text-gold">{formatCents(res.total, res.currency, locale)}</span>
+            <span className="text-right">
+              {res.discount > 0 && (
+                <>
+                  <span className="mr-2 text-sm text-red-400">
+                    − {formatCents(res.discount, res.currency, locale)}
+                  </span>
+                  <span className="text-xs text-bone-dim line-through">
+                    {formatCents(res.total, res.currency, locale)}
+                  </span>
+                </>
+              )}
+              <span className="text-lg text-gold">
+                {formatCents(res.finalTotal ?? res.total, res.currency, locale)}
+              </span>
+            </span>
           </div>
+          {res.discount > 0 && res.promoCode && (
+            <p className="px-6 pb-6 text-xs text-bone-dim md:col-span-2">
+              {lang === "en" ? "Discount applied" : "Descuento aplicado"}: <span className="tracking-widest text-gold">{res.promoCode}</span>
+            </p>
+          )}
         </div>
       </div>
 

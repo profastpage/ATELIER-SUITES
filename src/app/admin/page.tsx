@@ -21,6 +21,18 @@ interface ResRow {
   createdAt: string;
 }
 
+interface PromoRow {
+  id: string;
+  code: string;
+  percent: number;
+  active: boolean;
+  note: string | null;
+  email: string | null;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string | null;
+}
+
 interface SuiteRow {
   id: string;
   slug: string;
@@ -55,6 +67,10 @@ export default function AdminPage() {
   const [pushBusy, setPushBusy] = useState(false);
   // Inventario de suites (unidades físicas reales)
   const [suites, setSuites] = useState<SuiteRow[]>([]);
+  // Códigos de descuento
+  const [promos, setPromos] = useState<PromoRow[]>([]);
+  const [promoForm, setPromoForm] = useState({ percent: 10, maxUses: 1, email: "", note: "", expires: "" });
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -74,6 +90,11 @@ export default function AdminPage() {
       fetch("/api/admin/suites", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && setSuites(d.suites))
+        .catch(() => {});
+      // Códigos de descuento
+      fetch("/api/admin/promos", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setPromos(d.promos))
         .catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error");
@@ -137,6 +158,43 @@ export default function AdminPage() {
       .then((r) => r.json())
       .then((d) => setSuites(d.suites))
       .catch(() => {});
+  }
+
+  /** Crea un código de descuento y notifica al cliente (email + push). */
+  async function createPromo(e: React.FormEvent) {
+    e.preventDefault();
+    setPromoMsg(null);
+    const res = await fetch("/api/admin/promos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        percent: promoForm.percent,
+        maxUses: promoForm.maxUses,
+        email: promoForm.email || undefined,
+        note: promoForm.note || undefined,
+        expiresAt: promoForm.expires || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setPromoMsg(`Error: ${data.error ?? res.status}`);
+      return;
+    }
+    setPromoMsg(`Código ${data.promo.code} creado${data.promo.email ? " y notificado por email + push" : ""}.`);
+    setPromoForm({ percent: 10, maxUses: 1, email: "", note: "", expires: "" });
+    fetch("/api/admin/promos", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setPromos(d.promos))
+      .catch(() => {});
+  }
+
+  async function togglePromo(id: string, active: boolean) {
+    await fetch("/api/admin/promos", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, active }),
+    });
+    setPromos((prev) => prev.map((p) => (p.id === id ? { ...p, active } : p)));
   }
 
   async function sendPush(e: React.FormEvent) {
@@ -378,6 +436,99 @@ export default function AdminPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Códigos de descuento */}
+      <div className="mt-12 border border-line p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-4">
+          <div>
+            <p className="overline mb-2">Descuentos</p>
+            <h2 className="display text-3xl">Códigos para clientes</h2>
+          </div>
+          <p className="text-xs uppercase tracking-widest text-bone-dim">
+            {promos.filter((p) => p.active).length} activos
+          </p>
+        </div>
+
+        <form onSubmit={createPromo} className="mt-6 grid gap-3 md:grid-cols-5">
+          <label className="text-xs text-bone-dim">
+            % descuento
+            <input
+              type="number" min={1} max={90} required value={promoForm.percent}
+              onChange={(e) => setPromoForm({ ...promoForm, percent: Number(e.target.value) })}
+              className="input mt-1" />
+          </label>
+          <label className="text-xs text-bone-dim">
+            Usos máximos
+            <input
+              type="number" min={1} max={999} required value={promoForm.maxUses}
+              onChange={(e) => setPromoForm({ ...promoForm, maxUses: Number(e.target.value) })}
+              className="input mt-1" />
+          </label>
+          <label className="text-xs text-bone-dim md:col-span-2">
+            Email del cliente (opcional → notifica por correo + push)
+            <input
+              type="email" value={promoForm.email}
+              onChange={(e) => setPromoForm({ ...promoForm, email: e.target.value })}
+              placeholder="cliente@email.com" className="input mt-1" />
+          </label>
+          <label className="text-xs text-bone-dim">
+            Caduca el (opcional)
+            <input
+              type="date" value={promoForm.expires}
+              onChange={(e) => setPromoForm({ ...promoForm, expires: e.target.value })}
+              className="input mt-1" />
+          </label>
+          <label className="text-xs text-bone-dim md:col-span-3">
+            Motivo / campaña (solo interno)
+            <input
+              value={promoForm.note}
+              onChange={(e) => setPromoForm({ ...promoForm, note: e.target.value })}
+              placeholder="Ej. agradecimiento por su estadía" className="input mt-1" />
+          </label>
+          <button type="submit" className="btn-gold md:col-span-2 md:self-end">
+            Crear código y notificar
+          </button>
+        </form>
+        {promoMsg && <p className="mt-3 text-xs text-gold">{promoMsg}</p>}
+
+        {promos.length > 0 && (
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-line text-[10px] uppercase tracking-widest text-bone-dim">
+                  <th className="py-3 pr-4">Código</th>
+                  <th className="px-2 py-3">%</th>
+                  <th className="px-2 py-3">Usos</th>
+                  <th className="px-2 py-3">Cliente</th>
+                  <th className="px-2 py-3">Caduca</th>
+                  <th className="px-2 py-3">Activo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {promos.map((p) => (
+                  <tr key={p.id} className="border-b border-line/60 last:border-b-0">
+                    <td className="py-3 pr-4 tracking-[0.15em] text-gold">{p.code}</td>
+                    <td className="px-2 py-3">{p.percent}%</td>
+                    <td className="px-2 py-3 text-bone-dim">{p.usedCount}/{p.maxUses}</td>
+                    <td className="px-2 py-3 max-w-[200px] truncate text-bone-dim">{p.email ?? "—"}</td>
+                    <td className="px-2 py-3 text-bone-dim">
+                      {p.expiresAt ? new Date(p.expiresAt).toLocaleDateString("es-PE") : "—"}
+                    </td>
+                    <td className="px-2 py-3">
+                      <input
+                        type="checkbox"
+                        checked={p.active}
+                        onChange={(e) => togglePromo(p.id, e.target.checked)}
+                        className="size-4 accent-[#b39159]"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Composer de notificaciones push */}

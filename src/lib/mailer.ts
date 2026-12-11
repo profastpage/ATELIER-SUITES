@@ -74,6 +74,8 @@ export function buildConfirmationEmail(
     checkOut: Date;
     guests: number;
     total: number;
+    discount?: number;
+    promoCode?: string | null;
     currency: string;
     extras: { name: string; quantity: number; unitPrice: number }[];
   },
@@ -130,7 +132,26 @@ export function buildConfirmationEmail(
         ${fmtDate(res.checkIn)} — ${fmtDate(res.checkOut)} · ${res.guests} ${en ? (res.guests === 1 ? "guest" : "guests") : res.guests === 1 ? "huésped" : "huéspedes"}
       </p>
       ${extrasRows}
-      <p style="margin:16px 0 0;font-size:18px;">${en ? "Total" : "Total"} ${money(res.total, res.currency, en ? "en-US" : "es-PE")}</p>
+      ${
+        res.discount
+          ? `<tr><td style="padding:8px 0;border-bottom:1px solid #222;">${en ? "Discount" : "Descuento"} ${
+              res.promoCode ? `(${res.promoCode})` : ""
+            }</td><td style="padding:8px 0;border-bottom:1px solid #222;text-align:right;color:#8fd694;">− ${money(
+              res.discount,
+              res.currency,
+              en ? "en-US" : "es-PE",
+            )}</td></tr>
+      <tr><td style="padding:8px 0;">${en ? "Total to pay" : "Total a pagar"}</td><td style="padding:8px 0;text-align:right;"><span style="text-decoration:line-through;color:#666;">${money(
+        res.total,
+        res.currency,
+        en ? "en-US" : "es-PE",
+      )}</span> <span style="font-size:18px;">${money(res.total - res.discount, res.currency, en ? "en-US" : "es-PE")}</span></td></tr>`
+          : `<tr><td style="padding:8px 0;">${en ? "Total" : "Total"}</td><td style="padding:8px 0;text-align:right;">${money(
+              res.total,
+              res.currency,
+              en ? "en-US" : "es-PE",
+            )}</td></tr>`
+      }
     </div>
     <div style="padding:24px 48px 48px;">
       <a href="${gcal}" style="display:inline-block;background:#b39159;color:#0c0f14;padding:14px 28px;text-decoration:none;letter-spacing:0.15em;font-size:12px;">${
@@ -280,6 +301,65 @@ export async function sendStatusEmail(
   </div>`;
 
   await deliverEmail(to, subject, html, reservationId);
+}
+
+/**
+ * Email con un código de descuento personal (creado desde el panel admin).
+ */
+export async function sendPromoEmail(
+  to: string,
+  promo: { code: string; percent: number; note?: string | null },
+  refId: string,
+  lang: "es" | "en" = "es",
+) {
+  const en = lang === "en";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
+  const subject = en
+    ? `Your ${promo.percent}% gift · ${brand.nameShort}`
+    : `Su regalo del ${promo.percent}% · ${brand.nameShort}`;
+
+  const html = `
+  <div style="background:#0c0f14;color:#e8e3d9;font-family:Helvetica,Arial,sans-serif;max-width:640px;">
+    <div style="padding:48px 48px 24px;">
+      <p style="letter-spacing:0.35em;font-size:11px;color:#b39159;margin:0;">${brand.name.toUpperCase()}</p>
+      <h1 style="font-family:Georgia,serif;font-weight:400;font-size:32px;margin:24px 0 8px;">${
+        en ? `A ${promo.percent}% just for you.` : `Un ${promo.percent}% solo para usted.`
+      }</h1>
+      <p style="line-height:1.7;color:#a9a39a;">${
+        en
+          ? `As a thank-you for staying with us, here is a <strong style="color:#e8e3d9;">${promo.percent}% discount</strong> on your next stay${
+              promo.note ? ` — ${promo.note}` : ""
+            }.`
+          : `Como agradecimiento por habernos elegido, le regalamos un <strong style="color:#e8e3d9;">${promo.percent}% de descuento</strong> en su próxima estadía${
+              promo.note ? ` — ${promo.note}` : ""
+            }.`
+      }</p>
+    </div>
+    <div style="margin:0 48px;border-top:1px solid #262a33;border-bottom:1px solid #262a33;padding:24px 0;">
+      <p style="margin:0 0 16px;letter-spacing:0.2em;font-size:11px;color:#b39159;">${en ? "YOUR CODE" : "SU CÓDIGO"}</p>
+      <p style="margin:0;background:#161a22;border:1px solid #b39159;padding:14px 18px;font-size:15px;">
+        <strong style="display:block;font-size:26px;letter-spacing:0.2em;color:#b39159;">${promo.code}</strong>
+        <span style="font-size:11px;color:#a9a39a;">${
+          en
+            ? `Apply it when booking at ${appUrl}/suites — ${promo.percent}% off the room rate.`
+            : `Aplíquelo al reservar en ${appUrl}/suites — ${promo.percent}% sobre el alojamiento.`
+        }</span>
+      </p>
+    </div>
+    <div style="padding:24px 48px 48px;">
+      <a href="${appUrl}/suites" style="display:inline-block;background:#b39159;color:#0c0f14;padding:14px 28px;text-decoration:none;letter-spacing:0.15em;font-size:12px;">${
+        en ? "BOOK WITH MY DISCOUNT" : "RESERVAR CON MI DESCUENTO"
+      }</a>
+      <p style="margin-top:32px;color:#a9a39a;font-size:13px;line-height:1.7;">${
+        en
+          ? "Thank you for booking directly with us. We look forward to welcoming you again."
+          : "Gracias por reservar directamente con nosotros. Esperamos recibirle muy pronto."
+      }</p>
+    </div>
+  </div>`;
+
+  await deliverEmail(to, subject, html, refId);
 }
 
 /**

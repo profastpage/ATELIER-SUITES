@@ -23,6 +23,7 @@ const bodySchema = z.object({
     .array(z.object({ extraId: z.string(), quantity: z.number().int().min(1).max(10) }))
     .default([]),
   notes: z.string().max(1000).optional(),
+  promoCode: z.string().max(32).optional(),
   lang: z.enum(["es", "en"]).optional(),
 });
 
@@ -178,6 +179,31 @@ export async function POST(req: NextRequest) {
   const nights = nightsBetween(checkIn, checkOut);
   const roomTotal = suite.basePrice * nights;
 
+  // ── Código de descuento: validación en servidor (activo, vigente, usos disponibles) ──
+  let discount = 0;
+  let appliedPromo: { code: string; percent: number } | null = null;
+  if (data.promoCode?.trim()) {
+    const code = data.promoCode.trim().toUpperCase();
+    const promo = await prisma.promoCode.findUnique({ where: { code } });
+    const valid =
+      promo &&
+      promo.active &&
+      promo.usedCount < promo.maxUses &&
+      (!promo.expiresAt || promo.expiresAt > new Date());
+    if (!valid) {
+      return NextResponse.json(
+        { error: tr(
+            "El código de descuento no es válido o ya expiró.",
+            "The discount code is not valid or has expired.",
+          ) },
+        { status: 400 },
+      );
+    }
+    appliedPromo = { code: promo!.code, percent: promo!.percent };
+    discount = Math.round((roomTotal * promo!.percent) / 100);
+  }
+  const promoCodeToApply = appliedPromo?.code ?? null;
+
   const extraDefs = data.extras.length
     ? await prisma.extra.findMany({ where: { id: { in: data.extras.map((e) => e.extraId) }, active: true } })
     : [];
@@ -196,7 +222,7 @@ export async function POST(req: NextRequest) {
   try {
     reservation = await prisma.$transaction(async (tx) => {
       await assertSuiteAvailable(tx, suite.id, checkIn, checkOut); // lanza SOLD_OUT si hay solape
-      return tx.reservation.create({
+      const created = await tx.reservation.create({
         data: {
           reference: generateReference(),
           suiteId: suite.id,
@@ -210,6 +236,8 @@ export async function POST(req: NextRequest) {
           roomTotal,
           extrasTotal,
           total,
+          discount,
+          promoCode: appliedPromo?.code ?? null,
           currency: suite.currency,
           notes: data.notes,
           // En producción con Stripe: crear en PENDING y confirmar en el webhook
@@ -218,6 +246,15 @@ export async function POST(req: NextRequest) {
         },
         include: { extras: true, suite: true },
       });
+      // Consumo del código: atómico con la reserva (misma transacción)
+      const codeToConsume = promoCodeToApply as string | undefined;
+      if (codeToConsume) {
+        await tx.promoCode.updateMany({
+          where: { code: codeToConsume, active: true },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+      return created;
     });
   } catch (err) {
     if (err instanceof SOLD_OUT) {
@@ -244,6 +281,8 @@ export async function POST(req: NextRequest) {
     guests: reservation.guests,
     total: reservation.total,
     currency: reservation.currency,
+    discount: reservation.discount,
+    promoCode: reservation.promoCode,
     extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
   };
 
@@ -295,6 +334,9 @@ export async function POST(req: NextRequest) {
         nights,
         roomTotal,
         extrasTotal,
+        discount,
+        finalTotal: total - discount,
+        promoCode: appliedPromo?.code ?? null,
         total: reservation.total,
         currency: reservation.currency,
       },
@@ -337,6 +379,9 @@ export async function GET(req: NextRequest) {
       guests: reservation.guests,
       nights: reservation.nights,
       total: reservation.total,
+      discount: reservation.discount,
+      finalTotal: reservation.total - reservation.discount,
+      promoCode: reservation.promoCode,
       currency: reservation.currency,
       extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
     },

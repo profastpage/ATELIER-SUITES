@@ -96,6 +96,34 @@ export default function SuiteBookingPanel({
   }, 0);
   const total = roomTotal + extrasTotal;
   const avgNight = nights > 0 ? Math.round(roomTotal / nights) : suite.basePrice;
+  // Código de descuento
+  const [promoInput, setPromoInput] = useState("");
+  const [promoInfo, setPromoInfo] = useState<{ percent: number } | null>(null);
+  const [promoState, setPromoState] = useState<"idle" | "valid" | "invalid">("idle");
+  const discount = promoState === "valid" && promoInfo ? Math.round((roomTotal * promoInfo.percent) / 100) : 0;
+
+  async function validatePromo() {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setPromoState("idle");
+      setPromoInfo(null);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/promo?code=${encodeURIComponent(code)}`);
+      const data = await res.json();
+      if (data.valid) {
+        setPromoInfo({ percent: data.percent });
+        setPromoState("valid");
+      } else {
+        setPromoInfo(null);
+        setPromoState("invalid");
+      }
+    } catch {
+      setPromoInfo(null);
+      setPromoState("invalid");
+    }
+  }
 
   /* Disponibilidad REAL: consulta el API al cambiar fechas o huéspedes */
   useEffect(() => {
@@ -167,6 +195,7 @@ export default function SuiteBookingPanel({
           guests,
           extras: Object.entries(selected).map(([extraId, quantity]) => ({ extraId, quantity })),
           notes: guest.notes || undefined,
+          promoCode: promoState === "valid" ? promoInput.trim().toUpperCase() : undefined,
           lang,
         }),
       });
@@ -497,9 +526,55 @@ export default function SuiteBookingPanel({
                 </div>
               );
             })}
+
+            {/* Código de descuento con validación en vivo */}
+            <div className="mt-3 flex gap-2">
+              <input
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                onBlur={validatePromo}
+                placeholder={lang === "en" ? "Discount code" : "Código de descuento"}
+                className="input flex-1 uppercase tracking-widest"
+              />
+              <button
+                type="button"
+                onClick={validatePromo}
+                className="border border-line px-3 text-[10px] uppercase tracking-widest text-bone-dim transition-colors hover:border-gold hover:text-gold"
+              >
+                {lang === "en" ? "Apply" : "Aplicar"}
+              </button>
+            </div>
+            {promoState === "valid" && promoInfo && (
+              <p className="mt-1 text-xs text-gold">
+                ✓ {promoInfo.percent}% {lang === "en" ? "off the room rate" : "de descuento en el alojamiento"}
+              </p>
+            )}
+            {promoState === "invalid" && (
+              <p className="mt-1 text-xs text-red-400">
+                {lang === "en" ? "Invalid or expired code." : "Código no válido o expirado."}
+              </p>
+            )}
+            {promoState === "valid" && promoInfo && (
+              <div className="flex justify-between py-1 text-bone-dim">
+                <span>
+                  {lang === "en" ? "Discount" : "Descuento"} ({promoInfo.percent}%)
+                </span>
+                <span className="tabular-nums text-gold">
+                  − {formatCents(discount, suite.currency, locale)}
+                </span>
+              </div>
+            )}
+
             <div className="mt-3 flex justify-between border-t border-line pt-3 text-base">
               <span>{d.bTotal}</span>
-              <span className="text-gold">{formatCents(total, suite.currency, locale)}</span>
+              <span className="text-gold">
+                {formatCents(total - discount, suite.currency, locale)}
+                {discount > 0 && (
+                  <span className="ml-2 text-xs text-bone-dim line-through">
+                    {formatCents(total, suite.currency, locale)}
+                  </span>
+                )}
+              </span>
             </div>
           </div>
 
