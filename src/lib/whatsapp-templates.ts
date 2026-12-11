@@ -33,7 +33,7 @@ const fmtDay = (d: string | Date, lang: "es" | "en") =>
     timeZone: "UTC",
   });
 
-/** Mensaje del HOTEL al huésped: amable, ordenado, con emojis, para concretar la reserva. */
+/** Mensaje del HOTEL al huésped: amable, ordenado, formato limpio que carga perfecto en cualquier dispositivo (sin emojis: se corrompen en algunos relays/equipos). */
 export function hotelToGuestMessage(res: WaReservation): string {
   const en = res.lang === "en";
   const extras = (res.extras ?? [])
@@ -46,64 +46,64 @@ export function hotelToGuestMessage(res: WaReservation): string {
 
   if (en) {
     return [
-      `Hello ${res.guestName ?? ""}! 👋✨`,
-      `We're *${brand.nameShort}*, thanks for booking with us 🙌`,
+      `Hello ${res.guestName ?? ""}!`,
+      `We're *${brand.nameShort}*, thanks for booking with us.`,
       ``,
-      `📋 *Your booking*`,
-      `🔖 Code: ${res.reference.toUpperCase()}`,
-      `🏨 ${res.suiteName}`,
-      `📅 ${fmtDay(res.checkIn, "en")} → ${fmtDay(res.checkOut, "en")} (${res.nights} night${res.nights === 1 ? "" : "s"})`,
-      `👥 ${res.guests} guest${res.guests === 1 ? "" : "s"}`,
-      res.extras?.length ? `✨ Extras:\n${extras}` : "",
-      `💵 Total: ${money(res.total, res.currency ?? "PEN", "en-US")}`,
+      `*Your booking*`,
+      `• Code: ${res.reference.toUpperCase()}`,
+      `• Suite: ${res.suiteName}`,
+      `• Dates: ${fmtDay(res.checkIn, "en")} → ${fmtDay(res.checkOut, "en")} (${res.nights} night${res.nights === 1 ? "" : "s"})`,
+      `• Guests: ${res.guests}`,
+      res.extras?.length ? `• Extras:\n${extras}` : "",
+      `• Total: ${money(res.total, res.currency ?? "PEN", "en-US")}`,
       ``,
-      `Is everything ready for your arrival? 😊 Check-in from 2:00 PM 🕑`,
-      `Reply here and we'll gladly take care of every detail 🙏`,
+      `Is everything ready for your arrival? Check-in from 2:00 PM.`,
+      `Reply here and we'll gladly take care of every detail.`,
     ].filter(Boolean).join("\n");
   }
 
   return [
-    `¡Hola ${res.guestName ?? ""}! 👋✨`,
-    `Le escribimos de *${brand.nameShort}*. ¡Gracias por reservar con nosotros! 🙌`,
+    `¡Hola ${res.guestName ?? ""}!`,
+    `Le escribimos de *${brand.nameShort}*. ¡Gracias por reservar con nosotros!`,
     ``,
-    `📋 *Su reserva*`,
-    `🔖 Código: ${res.reference.toUpperCase()}`,
-    `🏨 ${res.suiteName}`,
-    `📅 ${fmtDay(res.checkIn, "es")} → ${fmtDay(res.checkOut, "es")} (${res.nights} ${res.nights === 1 ? "noche" : "noches"})`,
-    `👥 ${res.guests} ${res.guests === 1 ? "huésped" : "huéspedes"}`,
-    res.extras?.length ? `✨ Extras:\n${extras}` : "",
-    `💵 Total: ${money(res.total, res.currency ?? "PEN")}`,
+    `*Su reserva*`,
+    `• Código: ${res.reference.toUpperCase()}`,
+    `• Suite: ${res.suiteName}`,
+    `• Fechas: ${fmtDay(res.checkIn, "es")} → ${fmtDay(res.checkOut, "es")} (${res.nights} ${res.nights === 1 ? "noche" : "noches"})`,
+    `• Huéspedes: ${res.guests}`,
+    res.extras?.length ? `• Extras:\n${extras}` : "",
+    `• Total: ${money(res.total, res.currency ?? "PEN")}`,
     ``,
-    `¿Todo listo para su llegada? 😊 Check-in desde las 14:00 🕑`,
-    `Responda este mensaje y con gusto concretamos cada detalle de su estancia 🙏`,
+    `¿Todo listo para su llegada? Check-in desde las 14:00.`,
+    `Responda este mensaje y con gusto concretamos cada detalle de su estancia.`,
   ].filter(Boolean).join("\n");
 }
 
-/** Mensaje del HUÉSPED al hotel: confirma su llegada con su código. */
+/** Mensaje del HUÉSPED al hotel: confirma su llegada con su código (formato limpio, sin emojis). */
 export function guestToHotelMessage(res: WaReservation): string {
   const en = res.lang === "en";
   if (en) {
     return [
-      `Hello! 👋`,
-      `I just booked at *${brand.nameShort}* ✨`,
+      `Hello!`,
+      `I just booked at *${brand.nameShort}*`,
       ``,
-      `🔖 Code: ${res.reference.toUpperCase()}`,
-      `🏨 ${res.suiteName}`,
-      `📅 ${fmtDay(res.checkIn, "en")} → ${fmtDay(res.checkOut, "en")}`,
-      `👥 ${res.guests} guest${res.guests === 1 ? "" : "s"}`,
+      `• Code: ${res.reference.toUpperCase()}`,
+      `• Suite: ${res.suiteName}`,
+      `• Dates: ${fmtDay(res.checkIn, "en")} → ${fmtDay(res.checkOut, "en")}`,
+      `• Guests: ${res.guests}`,
       ``,
-      `I'd like to confirm my arrival 😊 See you soon!`,
+      `I'd like to confirm my arrival. See you soon!`,
     ].join("\n");
   }
   return [
-    `¡Hola! 👋`,
-    `Acabo de reservar en *${brand.nameShort}* ✨`,
+    `¡Hola!`,
+    `Acabo de reservar en *${brand.nameShort}*`,
     ``,
-    `🔖 Código: ${res.reference.toUpperCase()}`,
-    `🏨 ${res.suiteName}`,
-    `📅 ${fmtDay(res.checkIn, "es")} → ${fmtDay(res.checkOut, "es")}`,
-    `👥 ${res.guests} ${res.guests === 1 ? "huésped" : "huéspedes"}`,
+    `• Código: ${res.reference.toUpperCase()}`,
+    `• Suite: ${res.suiteName}`,
+    `• Fechas: ${fmtDay(res.checkIn, "es")} → ${fmtDay(res.checkOut, "es")}`,
+    `• Huéspedes: ${res.guests}`,
     ``,
-    `Quisiera confirmar mi llegada 😊 ¡Nos vemos pronto!`,
+    `Quisiera confirmar mi llegada. ¡Nos vemos pronto!`,
   ].join("\n");
 }
