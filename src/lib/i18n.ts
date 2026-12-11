@@ -113,6 +113,13 @@ export interface Dict {
   cRefButton: string;
   cPassButton: string;
   cPassHint: string;
+  iTitle: string;
+  iBody: (name: string) => string;
+  iButton: string;
+  lTitle: string;
+  lBody: (percent: number) => string;
+  lCopy: string;
+  lCopied: string;
 }
 
 const es: Dict = {
@@ -224,6 +231,14 @@ const es: Dict = {
   cRefButton: "Buscar reserva",
   cPassButton: "Descargar pasaporte de reserva (PDF)",
   cPassHint: "Se abre el diálogo de impresión: elija «Guardar como PDF». El QR se valida en recepción contra la reserva real.",
+  iTitle: "Lleve el hotel en su celular",
+  iBody: (name) => `Instale ${name} como una app: acceso instantáneo a sus reservas y notificaciones, sin tienda de aplicaciones.`,
+  iButton: "Instalar la app",
+  lTitle: "Su regalo para la próxima visita",
+  lBody: (p) =>
+    `Gracias por reservar directamente: le regalamos un ${p}% de descuento en el alojamiento de su próxima estadía. Código personal, de un solo uso, válido durante 6 meses.`,
+  lCopy: "Copiar cupón",
+  lCopied: "¡Cupón copiado!",
 };
 
 const en: Dict = {
@@ -335,6 +350,14 @@ const en: Dict = {
   cRefButton: "Find booking",
   cPassButton: "Download reservation pass (PDF)",
   cPassHint: "The print dialog opens: choose “Save as PDF”. The QR is verified at reception against the live booking.",
+  iTitle: "Take the hotel in your pocket",
+  iBody: (name) => `Install ${name} as an app: instant access to your bookings and notifications, no app store needed.`,
+  iButton: "Install the app",
+  lTitle: "Your gift for the next visit",
+  lBody: (p) =>
+    `Thank you for booking directly: enjoy ${p}% off the room rate on your next stay. Personal code, single use, valid for 6 months.`,
+  lCopy: "Copy coupon",
+  lCopied: "Coupon copied!",
 };
 
 export const dict: Record<Lang, Dict> = { es, en };

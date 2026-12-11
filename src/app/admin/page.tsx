@@ -49,6 +49,7 @@ interface DailyReport {
   departures: number;
   inHouse: number;
   revenueToday: number;
+  revenueThisMonth: number;
   roomsToClean: number;
   commissionsThisMonth: number;
   reservationsThisMonth: number;
@@ -362,12 +363,13 @@ export default function AdminPage() {
 
       {/* Reporte del día */}
       {report && (
-        <div className="mb-10 grid grid-cols-2 gap-4 md:grid-cols-6">
+        <div className="mb-10 grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
           {[
             { l: "Llegadas hoy", v: report.arrivals, c: "text-gold" },
             { l: "Salidas hoy", v: report.departures, c: "text-bone" },
             { l: "En casa", v: report.inHouse, c: "text-bone" },
             { l: "Ingreso hoy", v: `S/ ${(report.revenueToday / 100).toLocaleString("es-PE")}`, c: "text-gold" },
+            { l: "Ingreso del mes", v: `S/ ${(report.revenueThisMonth / 100).toLocaleString("es-PE")}`, c: "text-gold" },
             { l: "Por limpiar", v: report.roomsToClean, c: report.roomsToClean > 0 ? "text-red-400" : "text-bone" },
             {
               l: "Comisiones mes",

@@ -5,6 +5,7 @@ import { sendStatusEmail } from "@/lib/mailer";
 import { sendPushToAll } from "@/lib/push";
 import { assertSuiteAvailable, SOLD_OUT } from "@/lib/availability";
 import { generateReference } from "@/lib/reference";
+import { createLoyaltyCoupon } from "@/lib/loyalty";
 
 /**
  * GET /api/admin/reservations — feed de reservas en tiempo real para el panel.
@@ -159,6 +160,14 @@ export async function PATCH(req: NextRequest) {
       };
       void Promise.allSettled([
         sendStatusEmail(full.guestEmail, payload, status as "CONFIRMED" | "CANCELLED", full.id, "es"),
+        // Fidelización: al confirmar nace el cupón personal de re-reserva (idempotente)
+        status === "CONFIRMED"
+          ? createLoyaltyCoupon({
+              id: full.id,
+              reference: full.reference,
+              guestEmail: full.guestEmail,
+            })
+          : Promise.resolve(null),
         sendPushToAll(
           status === "CANCELLED"
             ? {

@@ -39,10 +39,13 @@ export async function GET(req: NextRequest) {
         status: { in: ["CONFIRMED", "COMPLETED"] },
         createdAt: { gte: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) },
       },
-      select: { roomTotal: true },
+      select: { roomTotal: true, total: true },
     }),
     prisma.roomStatus.count({ where: { status: "DIRTY" } }),
   ]);
+
+  // Ingresos del mes: suma de los totales de las reservas confirmadas/completadas del mes
+  const revenueThisMonth = monthReservations.reduce((sum, r) => sum + r.total, 0);
 
   // Comisiones estimadas del mes: max(S/ 10, 10% del alojamiento) por reserva
   const revenueToday = await prisma.reservation.aggregate({
@@ -59,6 +62,7 @@ export async function GET(req: NextRequest) {
     departures,
     inHouse,
     revenueToday: revenueToday._sum.total ?? 0,
+    revenueThisMonth,
     roomsToClean: dirtyRooms,
     commissionsThisMonth: commissions,
     reservationsThisMonth: monthReservations.length,

@@ -31,7 +31,15 @@ interface PassData {
   extras: { name: string; quantity: number; unitPrice: number }[];
 }
 
-export default function ReservationPass({ res, lang = "es" }: { res: PassData; lang?: Lang }) {
+export default function ReservationPass({
+  res,
+  lang = "es",
+  loyalty,
+}: {
+  res: PassData;
+  lang?: Lang;
+  loyalty?: { code: string; percent: number } | null;
+}) {
   const d = dict[lang];
   const locale = lang === "en" ? "en-US" : "es-PE";
   const [qr, setQr] = useState<string>("");
@@ -126,6 +134,18 @@ export default function ReservationPass({ res, lang = "es" }: { res: PassData; l
               </p>
             </div>
           </div>
+
+          {/* Cupón de fidelización: se lleva impreso bajo el QR */}
+          {loyalty && (
+            <p style={{ marginTop: 14, fontSize: 12 }}>
+              <span style={{ color: "#666" }}>
+                {lang === "en" ? "Your next visit" : "Su próxima visita"}:
+              </span>{" "}
+              <strong style={{ letterSpacing: "0.2em", color: "#8a6f42" }}>{loyalty.code}</strong>{" "}
+              — {loyalty.percent}%{" "}
+              {lang === "en" ? "off the room rate, single use, valid for 6 months" : "de descuento en el alojamiento, un solo uso, válido 6 meses"}
+            </p>
+          )}
 
           <p style={{ marginTop: 18, fontSize: 10, color: "#999", borderTop: "1px solid #ddd", paddingTop: 10 }}>
             {brand.name} · {lang === "en" ? "Direct booking. No commissions." : "Reserva directa. Sin comisiones."}

@@ -1,4 +1,4 @@
-# ═══════════════════════════════════════════════════════════
+﻿# ═══════════════════════════════════════════════════════════
 #  NUEVO CLIENTE — Duplica la plantilla de hotel boutique
 #  Uso:
 #    .\nuevo-cliente.ps1 -Nombre "Hotel Miramar" -Puerto 9006
@@ -53,7 +53,9 @@ export const brand = {
     "Reserve en esta página y ese 18% vuelve a donde pertenece: a su suite, a su mesa, a su tarde en la piscina. Trato directo, humano y sin letra pequeña.",
   ],
   address: "Dirección del hotel",
-  phone: "+34 600 000 000",
+  phone: "+51 900 000 000",
+  whatsapp: "+51 900 000 000",
+  whatsappDigits: "51900000000",
   email: "$Email",
   colors: {
     bg: "$Fondo",
@@ -65,6 +67,18 @@ export const brand = {
     line: "#232833",
   },
   location: "$Nombre",
+
+  /**
+   * DATOS DE PAGO PARA RESERVAS (adelanto garantizado).
+   * Con datos aquí, las reservas nacen PENDING y el huésped paga el adelanto.
+   * Vacíos = confirmación instantánea.
+   */
+  payment: {
+    yape: "+51 900 000 000",
+    account: "Cuenta bancaria del hotel",
+    holder: "$Nombre",
+    deposit: 2000, // adelanto en céntimos: S/ 20
+  },
 };
 "@
 $brandFn = @'

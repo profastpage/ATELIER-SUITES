@@ -94,6 +94,7 @@ model PromoCode {
   active    Boolean   @default(true)
   note      String? // motivo / campaña (solo interno)
   email     String? // cliente notificado (opcional)
+  reservationId String? // cupón de fidelización generado desde una reserva (1:1, VUELVE-XXXX)
   maxUses   Int       @default(1)
   usedCount Int       @default(0)
   expiresAt DateTime? // opcional: caducidad

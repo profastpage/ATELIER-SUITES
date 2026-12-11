@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import PushSubscribe from "@/components/PushSubscribe";
 import ReservationPass from "@/components/ReservationPass";
+import InstallApp from "@/components/InstallApp";
 import { formatCents, formatDate } from "@/lib/utils";
 import { guestToHotelMessage, waLink } from "@/lib/whatsapp-templates";
 import { dict, dateLocale, type Lang } from "@/lib/i18n";
@@ -25,6 +26,7 @@ interface ResData {
   promoCode: string | null;
   currency: string;
   extras: { name: string; quantity: number; unitPrice: number }[];
+  loyaltyCoupon?: { code: string; percent: number } | null;
 }
 
 export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
@@ -38,29 +40,42 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
   const [guestEmail, setGuestEmail] = useState<string | undefined>(undefined);
   const [lookup, setLookup] = useState("");
   const [copied, setCopied] = useState(false);
+  // Cupón de fidelización copiado
+  const [copiedCoupon, setCopiedCoupon] = useState(false);
   // Pago del adelanto (reservas PENDING)
   const [payRef, setPayRef] = useState("");
   const [payMsg, setPayMsg] = useState<string | null>(null);
   const [payBusy, setPayBusy] = useState(false);
 
-  function copyReference() {
-    if (!res) return;
-    const code = res.reference.toUpperCase();
-    const done = () => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    };
+  /** Copia el código de reserva o el cupón de fidelización al portapapeles */
+  function copyText(value: string, done: () => void) {
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(code).then(done).catch(done);
+      navigator.clipboard.writeText(value).then(done).catch(done);
     } else {
       const ta = document.createElement("textarea");
-      ta.value = code;
+      ta.value = value;
       document.body.appendChild(ta);
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
       done();
     }
+  }
+
+  function copyReference() {
+    if (!res) return;
+    copyText(res.reference.toUpperCase(), () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }
+
+  function copyCoupon() {
+    if (!res?.loyaltyCoupon) return;
+    copyText(res.loyaltyCoupon.code, () => {
+      setCopiedCoupon(true);
+      setTimeout(() => setCopiedCoupon(false), 2000);
+    });
   }
 
   useEffect(() => {
@@ -253,6 +268,26 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
         </div>
       </div>
 
+      {/* Cupón de fidelización: regalo para la próxima visita */}
+      {res.loyaltyCoupon && (
+        <div className="mt-8 border border-gold p-8">
+          <p className="overline mb-3">{d.lTitle}</p>
+          <h2 className="display text-2xl">{d.lBody(res.loyaltyCoupon.percent)}</h2>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <p className="border border-gold bg-charcoal-2 px-6 py-3 text-base tracking-[0.25em] text-gold">
+              {res.loyaltyCoupon.code}
+            </p>
+            <button
+              type="button"
+              onClick={copyCoupon}
+              className="border border-gold px-3 py-1 text-[10px] uppercase tracking-[0.2em] text-gold transition-colors hover:bg-gold hover:text-charcoal"
+            >
+              {copiedCoupon ? d.lCopied : d.lCopy}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Adelanto pendiente: instrucciones + registro del N° de operación */}
       {res.status === "PENDING" && (
         <div className="mt-8 border border-gold p-8">
@@ -304,6 +339,10 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
         <PushSubscribe guestEmail={guestEmail} lang={lang} />
       </div>
 
+      <div className="mt-8">
+        <InstallApp lang={lang} />
+      </div>
+
       <div className="mt-12 flex flex-wrap gap-4">
         <a href={waLinkHref} className="btn-gold">
           {d.cWaButton}
@@ -316,7 +355,7 @@ export default function ConfirmationClient({ lang = "es" }: { lang?: Lang }) {
         </Link>
       </div>
 
-      <ReservationPass res={res} lang={lang} />
+      <ReservationPass res={res} lang={lang} loyalty={res.loyaltyCoupon} />
     </div>
   );
 }

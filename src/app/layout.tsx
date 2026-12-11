@@ -73,6 +73,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             }}
           />
         )}
+        <script
+          // Captura temprana de beforeinstallprompt: el evento puede dispararse
+          // antes de que React hidrate; se guarda en window.__installEvent.
+          dangerouslySetInnerHTML={{
+            __html:
+              'window.__installEvent=null;window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__installEvent=e;window.dispatchEvent(new Event("installpromptavailable"))})',
+          }}
+        />
         <ScrollProgress />
         <Header lang={lang} />
         <main className="flex-1">{children}</main>

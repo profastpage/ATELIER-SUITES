@@ -9,6 +9,7 @@ import { sendConfirmationEmail, sendHotelNotification } from "@/lib/mailer";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 import { sendPushToAll } from "@/lib/push";
 import { brand } from "@/config/brand";
+import { createLoyaltyCoupon } from "@/lib/loyalty";
 
 export const dynamic = "force-dynamic";
 
@@ -200,6 +201,16 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+    // Cupón personal (fidelización): solo lo redime el huésped original
+    if (promo!.email && data.guestEmail.toLowerCase() !== promo!.email.toLowerCase()) {
+      return NextResponse.json(
+        { error: tr(
+            "Este código es personal y corresponde a otro huésped.",
+            "This code is personal and belongs to another guest.",
+          ) },
+        { status: 400 },
+      );
+    }
     appliedPromo = { code: promo!.code, percent: promo!.percent };
     discount = Math.round((roomTotal * promo!.percent) / 100);
   }
@@ -294,6 +305,20 @@ export async function POST(req: NextRequest) {
   // Se disparan DESPUÉS de responder al cliente (after): el botón "Confirmar"
   // nunca se congela esperando al relay de correo o a WhatsApp Cloud API.
   after(async () => {
+    // Fidelización: cupón personal de re-reserva (10%, un uso, mismo email)
+    // Solo cuando la reserva nace CONFIRMADA; en modo adelanto lo dispara
+    // el PATCH del panel al confirmar.
+    if (!depositMode) {
+      try {
+        await createLoyaltyCoupon({
+          id: reservation.id,
+          reference: reservation.reference,
+          guestEmail: reservation.guestEmail,
+        });
+      } catch {
+        // El cupón nunca debe impedir la reserva
+      }
+    }
     await Promise.allSettled([
       sendConfirmationEmail(reservation.guestEmail, emailPayload, reservation.id, lang),
       sendHotelNotification(
@@ -379,6 +404,12 @@ export async function GET(req: NextRequest) {
   });
   if (!reservation) return NextResponse.json({ error: "Reserva no encontrada" }, { status: 404 });
 
+  // Cupón de fidelización asociado a esta reserva (tarjeta + pasaporte)
+  const loyaltyCoupon = await prisma.promoCode.findFirst({
+    where: { reservationId: reservation.id, active: true },
+    select: { code: true, percent: true },
+  });
+
   return NextResponse.json({
     reservation: {
       reference: reservation.reference,
@@ -395,6 +426,7 @@ export async function GET(req: NextRequest) {
       promoCode: reservation.promoCode,
       currency: reservation.currency,
       extras: reservation.extras.map((e) => ({ name: e.name, quantity: e.quantity, unitPrice: e.unitPrice })),
+      loyaltyCoupon: loyaltyCoupon ? { code: loyaltyCoupon.code, percent: loyaltyCoupon.percent } : null,
     },
   });
 }

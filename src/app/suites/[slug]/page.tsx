@@ -1,13 +1,42 @@
 import Image from "next/image";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import SuiteBookingPanel from "@/components/SuiteBookingPanel";
 import Lightbox from "@/components/Lightbox";
 import { getLang } from "@/lib/i18n-server";
 import { dict } from "@/lib/i18n";
+import { brand } from "@/config/brand";
 import { suiteText, extraText } from "@/config/suite-i18n";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const lang = await getLang();
+  const suite = await prisma.suite.findUnique({ where: { slug } });
+  if (!suite || !suite.active) return {};
+
+  const s = suiteText(suite.slug, lang, {
+    name: suite.name,
+    tagline: suite.tagline,
+    description: suite.description,
+    amenities: suite.amenities as string[],
+  });
+  const en = lang === "en";
+  const price = `S/ ${(suite.basePrice / 100).toLocaleString("es-PE")}`;
+
+  return {
+    title: `${s.name} · ${brand.nameShort}`,
+    description: en
+      ? `${s.tagline} — ${price} per night. Book directly with ${brand.nameShort}: no commissions, best rate guaranteed.`
+      : `${s.tagline} — ${price} por noche. Reserve directamente con ${brand.nameShort}: sin comisiones y con la mejor tarifa garantizada.`,
+  };
+}
 
 export default async function SuiteDetailPage({
   params,
